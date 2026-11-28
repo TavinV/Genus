@@ -62,6 +62,7 @@ export function SchedulesScreen() {
   const selectedId = selectedRaw ? parseRouteId(selectedRaw) : null;
 
   const [editing, setEditing] = useState<Schedule | null>(null);
+  const [copying, setCopying] = useState<Schedule | null>(null);
   const [creating, setCreating] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const { text, setText, q, typing } = useTextSearch(() => setUrl({ id: null }));
@@ -141,7 +142,7 @@ export function SchedulesScreen() {
       </QueryView>
 
       <SidePanel
-        open={Boolean(selectedRaw) && !editing}
+        open={Boolean(selectedRaw) && !editing && !copying}
         onOpenChange={(o) => { if (!o) setUrl({ id: null }); }}
         title={selected?.name ?? 'Escala'}
         description={selected ? `${typeLabel(selected.type)} · ${cycleLabel(selected)}` : undefined}
@@ -149,6 +150,7 @@ export function SchedulesScreen() {
         footer={selected && canEdit ? (
           <>
             <ToggleActiveButton schedule={selected} />
+            <Button variant="secondary" onClick={() => { setCopying(selected); setUrl({ id: null }); }}>Duplicar</Button>
             <Button variant="secondary" onClick={() => setEditing(selected)}>Editar escala</Button>
           </>
         ) : undefined}
@@ -156,7 +158,12 @@ export function SchedulesScreen() {
         {!selectedId || !selected ? <NotFoundState onBack={() => setUrl({ id: null })} /> : <ScheduleDetail schedule={selected} />}
       </SidePanel>
 
-      <ScheduleFormPanel open={creating || editing !== null} schedule={editing} onOpenChange={(o) => { if (!o) { setCreating(false); setEditing(null); } }} />
+      <ScheduleFormPanel
+        open={creating || editing !== null || copying !== null}
+        schedule={editing}
+        source={copying}
+        onOpenChange={(o) => { if (!o) { setCreating(false); setEditing(null); setCopying(null); } }}
+      />
       <AssignSchedulePanel open={assigning} onOpenChange={setAssigning} schedules={all.filter((s) => s.isActive)} defaultScheduleId={selected?.isActive ? selected.id : undefined} />
     </PageHeader>
   );

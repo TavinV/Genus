@@ -26,6 +26,12 @@ function setup(role: R = 'rh', overrides: Partial<typeof mockSchedulesApi> = {},
   return { ...renderWithSession(<SchedulesScreen />, { role, route, api: { schedules: spies } }), ...spies };
 }
 
+const fill = (dialog: HTMLElement, label: string, value: string) => fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+const openNew = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: 'Nova escala' }));
+  return screen.findByRole('dialog', { name: 'Nova escala' });
+};
+
 beforeEach(() => {
   resetMockSchedules();
   resetMockEmployees();
@@ -105,30 +111,115 @@ describe('Escalas: lista e detalhe', () => {
 });
 
 describe('Escalas: criar, editar e atribuir', () => {
-  it('cria uma escala semanal e o corpo vai certo, mesmo com aviso de carga', async () => {
+  it('cria uma escala semanal preenchendo o horário uma vez, mesmo com aviso de carga', async () => {
     const { create } = setup();
-    await userEvent.click(await screen.findByRole('button', { name: 'Nova escala' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nova escala' });
+    const dialog = await openNew();
     await userEvent.type(within(dialog).getByLabelText(/Nome da escala/), 'Turno longo');
-    await userEvent.type(within(dialog).getByLabelText(/Carga semanal/), '50:00');
-    for (let p = 1; p <= 7; p++) {
-      if (p <= 5) {
-        fireEvent.change(within(dialog).getByLabelText(`Entrada do dia ${p}`), { target: { value: '07:00' } });
-        fireEvent.change(within(dialog).getByLabelText(`Saída do dia ${p}`), { target: { value: '17:00' } });
-      } else {
-        await userEvent.click(within(dialog).getByRole('checkbox', { name: `Folga no dia ${p}` }));
-      }
-    }
+    fill(dialog, 'Entrada padrão', '07:00');
+    fill(dialog, 'Saída padrão', '17:00');
+    // 5x2 já vem com sábado e domingo de folga, e a carga vem somada.
+    expect(within(dialog).getByRole('button', { name: 'Sábado' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(dialog).getByRole('button', { name: 'Segunda' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(within(dialog).getByLabelText(/Carga semanal/)).toHaveValue('50:00'));
     const save = within(dialog).getByRole('button', { name: 'Salvar' });
     expect(save).toBeEnabled();
     await userEvent.click(save);
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).toMatchObject({ establishmentId: '1', name: 'Turno longo', type: '5x2', cycleType: 'semanal', weeklyMinutes: 3000 });
-    expect(create.mock.calls[0]?.[0].days).toHaveLength(7);
+    const days = create.mock.calls[0]?.[0].days ?? [];
+    expect(days).toHaveLength(7);
+    expect(days.filter((d) => d.isDayOff).map((d) => d.position)).toEqual([0, 6]);
+    expect(days[3]).toMatchObject({ startTime: '07:00', endTime: '17:00', breakStartTime: null, breakEndTime: null, crossesMidnight: false });
     // Salvou apesar do aviso de carga, e a lista já mostra a escala nova.
     expect(await screen.findByText('Turno longo')).toBeInTheDocument();
     const list = await mockSchedulesApi.list({ establishmentId: '1' });
     expect(list.some((s) => s.name === 'Turno longo')).toBe(true);
+  });
+
+  it('um dia diferente guarda o próprio horário, e pode voltar ao padrão ou valer para todos', async () => {
+    setup();
+    const dialog = await openNew();
+    fill(dialog, 'Entrada padrão', '08:00');
+    fill(dialog, 'Saída padrão', '17:00');
+    const friday = within(dialog).getByRole('listitem', { name: 'Sexta' });
+    const monday = within(dialog).getByRole('listitem', { name: 'Segunda' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mudar horário de Sexta' }));
+    fill(dialog, 'Saída de Sexta', '16:00');
+    fill(dialog, 'Saída padrão', '18:00');
+    expect(within(dialog).getByLabelText('Saída de Sexta')).toHaveValue('16:00');
+    expect(monday).toHaveTextContent('08:00 às 18:00');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Voltar ao padrão em Sexta' }));
+    expect(friday).toHaveTextContent('08:00 às 18:00');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mudar horário de Sexta' }));
+    fill(dialog, 'Saída de Sexta', '15:00');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Usar em todos os dias o horário de Sexta' }));
+    expect(within(dialog).getByLabelText('Saída padrão')).toHaveValue('15:00');
+    expect(monday).toHaveTextContent('08:00 às 15:00');
+  });
+
+  it('a carga escrita à mão não é sobrescrita, e a soma pode ser retomada', async () => {
+    setup();
+    const dialog = await openNew();
+    const weekly = within(dialog).getByLabelText(/Carga semanal/);
+    await userEvent.type(weekly, '44:00');
+    fill(dialog, 'Entrada padrão', '08:00');
+    fill(dialog, 'Saída padrão', '17:00');
+    expect(weekly).toHaveValue('44:00');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Usar a soma dos horários: 45:00' }));
+    expect(weekly).toHaveValue('45:00');
+  });
+
+  it('o tipo 12x36 monta o ciclo de 2 dias, um de trabalho e um de folga', async () => {
+    setup();
+    const dialog = await openNew();
+    await userEvent.click(within(dialog).getByRole('combobox', { name: /^Tipo/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /12 h de trabalho/ }));
+    expect(within(dialog).getByLabelText(/Dias do ciclo/)).toHaveValue('2');
+    expect(within(dialog).getByRole('button', { name: 'Dia 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Dia 2' })).toHaveAttribute('aria-pressed', 'false');
+    fill(dialog, 'Entrada padrão', '19:00');
+    fill(dialog, 'Saída padrão', '07:00');
+    expect(within(dialog).getByText(/\(vira a meia-noite\)/)).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByLabelText(/Carga semanal/)).toHaveValue('42:00'));
+  });
+
+  it('salvar sem horário explica o que falta', async () => {
+    const { create } = setup();
+    const dialog = await openNew();
+    await userEvent.type(within(dialog).getByLabelText(/Nome da escala/), 'Sem horário');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await within(dialog).findByText(/Horário padrão: informe entrada e saída/)).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('duplica uma escala para mudar só o intervalo do outro grupo', async () => {
+    const { create, update } = setup();
+    await userEvent.click(await screen.findByText('Campo 6x1 · 44 h'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Duplicar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Duplicar escala' });
+    expect(within(dialog).getByLabelText(/Nome da escala/)).toHaveValue('Campo 6x1 · 44 h (cópia)');
+    expect(within(dialog).getByLabelText('Início do intervalo padrão')).toHaveValue('11:00');
+    fill(dialog, 'Início do intervalo padrão', '12:00');
+    fill(dialog, 'Fim do intervalo padrão', '13:00');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(update).not.toHaveBeenCalled();
+    const body = create.mock.calls[0]?.[0];
+    // A carga salva na origem (44:00) não é a soma dos horários: continua como estava.
+    expect(body).toMatchObject({ establishmentId: '1', type: '6x1', cycleType: 'semanal', weeklyMinutes: 2640 });
+    expect(body?.days.filter((d) => !d.isDayOff)).toHaveLength(6);
+    expect(body?.days.every((d) => d.isDayOff || d.breakStartTime === '12:00')).toBe(true);
+  });
+
+  it('o formulário preenchido não tem violações de acessibilidade', async () => {
+    setup();
+    const dialog = await openNew();
+    fill(dialog, 'Entrada padrão', '08:00');
+    fill(dialog, 'Saída padrão', '17:00');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mudar horário de Sexta' }));
+    expect(await axe(dialog)).toHaveNoViolations();
   });
 
   it('na edição tipo e ciclo são somente leitura e salvar chama update só com nome, carga e dias', async () => {
