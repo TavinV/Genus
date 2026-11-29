@@ -68,6 +68,8 @@ services:
       # Atestados em disco, no volume rh-anexos (dado de saúde: nunca em log, nunca no Git).
       ATTACHMENTS_DIR: /repo/apps/api/data/anexos
       MAX_ATTACHMENT_BYTES: ${MAX_ATTACHMENT_BYTES:-10485760}
+      # Imagens de fraude gravadas pela api do coletor (volume collector-fraudes, aqui só leitura).
+      FRAUD_FRAMES_DIR: /repo/apps/collector-api/data/fraudes
       PORTAL_GESTOR_ENABLED: ${PORTAL_GESTOR_ENABLED:-false}
       # Análise de atestado com IA (G6). Tudo opcional: vazio = mock determinística com aviso IA_SIMULADA.
       # Chaves só no .env da raiz (fora do Git). Provedor: mock | anthropic | openai_compativel.
@@ -109,6 +111,7 @@ services:
     # O contêiner é read_only: os anexos ficam neste volume (a pasta já existe na imagem, dona do usuário node).
     volumes:
       - rh-anexos:/repo/apps/api/data
+      - collector-fraudes:/repo/apps/collector-api/data:ro
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     init: true
@@ -131,3 +134,4 @@ services:
 
 volumes:
   rh-anexos:
+  collector-fraudes:

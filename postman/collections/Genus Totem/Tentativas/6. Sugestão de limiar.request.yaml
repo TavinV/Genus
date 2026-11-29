@@ -1,0 +1,12 @@
+$kind: http-request
+description: "Usa o aparelho criado em **Painel** (`deviceId`)."
+url: "{{portalUrl}}/portal/devices/{{deviceId}}/calibration/suggestion"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('Aparelho novo não tem sugestão', () => pm.expect(d).to.include({ suggestedThreshold: null, reason: 'insufficient_cases' }));
+    language: text/javascript
+order: 6000

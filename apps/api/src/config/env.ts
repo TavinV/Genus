@@ -62,6 +62,8 @@ const rawSchema = z.object({
   // Pasta dos arquivos de atestado (adaptador em disco; o S3 entra depois).
   ATTACHMENTS_DIR: z.string().min(1).default('./data/anexos'),
   MAX_ATTACHMENT_BYTES: positiveInt('MAX_ATTACHMENT_BYTES').default(10 * 1024 * 1024),
+  // Pasta das imagens de fraude gravadas pela api do coletor (só leitura). Relativa a apps/api ou absoluta.
+  FRAUD_FRAMES_DIR: z.string().min(1).default('../collector-api/data/fraudes'),
   // Gestor é opcional e começa desligado (04 §1.4).
   PORTAL_GESTOR_ENABLED: z
     .enum(['true', 'false'], { error: 'PORTAL_GESTOR_ENABLED deve ser true ou false' })
@@ -94,7 +96,8 @@ const rawSchema = z.object({
     .min(MIN_PASSWORD_LENGTH, `SUPER_ADMIN_PASSWORD precisa de pelo menos ${MIN_PASSWORD_LENGTH} caracteres`)
     .max(128, 'SUPER_ADMIN_PASSWORD aceita no máximo 128 caracteres')
     .optional(),
-  // KEK (64 hex) que cifra a DEK da empresa nova (POST /super-admin/tenants). Igual à do coletor e da engine.
+  // KEK (64 hex) que cifra a DEK da empresa nova (POST /super-admin/tenants) e abre a foto das tentativas
+  // reprovadas. Igual à do coletor e da engine.
   MASTER_KEY: z
     .string()
     .regex(/^[0-9a-fA-F]{64}$/, 'MASTER_KEY deve ter 64 caracteres hex (32 bytes)')
@@ -128,6 +131,7 @@ export interface Env {
   engine: { url: string; apiKey: string } | null;
   engineDefaults: { recognitionThreshold: number; livenessThreshold: number };
   attachmentsDir: string;
+  fraudFramesDir: string;
   maxAttachmentBytes: number;
   gestorEnabled: boolean;
   certificateAi: CertificateAiConfig;
@@ -135,7 +139,7 @@ export interface Env {
   certificateDataKeyHex: string | null;
   /** null = SUPER_ADMIN_* ausentes (nenhum super_admin é criado na partida). */
   superAdmin: SuperAdminConfig | null;
-  /** KEK (64 hex) da DEK das empresas novas; null = POST /super-admin/tenants responde 503. */
+  /** KEK (64 hex) da DEK das empresas novas e das fotos de fraude; null = essas rotas respondem 503. */
   masterKeyHex: string | null;
   valkeyUrl: string | null;
   valkeyPassword: string | null;
@@ -192,6 +196,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     engine: raw.ENGINE_URL && raw.ENGINE_API_KEY ? { url: raw.ENGINE_URL, apiKey: raw.ENGINE_API_KEY } : null,
     engineDefaults: { recognitionThreshold: raw.ENGINE_DEFAULT_RECOGNITION_THRESHOLD, livenessThreshold: raw.ENGINE_DEFAULT_LIVENESS_THRESHOLD },
     attachmentsDir: raw.ATTACHMENTS_DIR,
+    fraudFramesDir: raw.FRAUD_FRAMES_DIR,
     maxAttachmentBytes: raw.MAX_ATTACHMENT_BYTES,
     gestorEnabled: raw.PORTAL_GESTOR_ENABLED === 'true',
     superAdmin,

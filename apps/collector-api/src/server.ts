@@ -40,6 +40,7 @@ async function main(): Promise<void> {
 
   await app.listen({ port: env.port, host: '0.0.0.0' });
   container.logger.info({ port: env.port, appEnv: env.appEnv }, 'api do coletor no ar');
+  container.startJobs();
 }
 
 main().catch((err: unknown) => {

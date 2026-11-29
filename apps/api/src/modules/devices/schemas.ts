@@ -26,6 +26,20 @@ export const thresholdsBody = z.object({
 
 export const copyCalibrationBody = z.object({ sourceDeviceId: positiveId });
 
+const livenessValue = z.number().min(LIVENESS_RANGE.min).max(LIVENESS_RANGE.max);
+/** Só o limiar de vivacidade (ajuste manual ou sugestão aplicada). */
+export const livenessThresholdBody = z.strictObject({ livenessThreshold: livenessValue });
+
+export const livenessSuggestionDto = z.strictObject({
+  currentThreshold: z.number(),
+  suggestedThreshold: z.number().nullable(),
+  reason: z.enum(['insufficient_cases', 'limited_by_fraud', 'at_minimum']).nullable(),
+  falseAlarms: z.strictObject({ total: z.number(), released: z.number() }),
+  confirmedFrauds: z.strictObject({ total: z.number(), stillBlocked: z.number() }),
+  ignoredWithoutThreshold: z.number(),
+});
+export const livenessSuggestionResponse = z.object({ data: livenessSuggestionDto });
+
 export const deviceDto = z.object({
   id: z.number(),
   establishmentId: z.number(),

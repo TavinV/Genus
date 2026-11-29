@@ -5,7 +5,7 @@
 import { qs, type ApiClient } from '../client';
 import type {
   CalibrationSession, CalibrationThresholds, CreateDeviceBody, Device, DeviceActivity, DeviceCalibrationSettings, DeviceListQuery, DeviceWithKey,
-  EntityId, Envelope, UpdateDeviceBody,
+  EntityId, Envelope, LivenessSuggestion, UpdateDeviceBody,
 } from '../contracts';
 import { apiPath } from '../ids';
 
@@ -45,5 +45,13 @@ export const devicesApi = (c: ApiClient) => ({
   resetCalibration: async (id: EntityId) => (await c.del<Envelope<DeviceCalibrationSettings>>(apiPath`/portal/devices/${id}/calibration/settings`)).data,
   copyCalibration: async (id: EntityId, sourceDeviceId: EntityId) =>
     (await c.post<Envelope<DeviceCalibrationSettings>>(apiPath`/portal/devices/${id}/calibration/copy`, { sourceDeviceId })).data,
+  livenessSuggestion: async (id: EntityId, signal?: AbortSignal) =>
+    (await c.get<Envelope<LivenessSuggestion>>(apiPath`/portal/devices/${id}/calibration/suggestion`, signal)).data,
+  /** 409 SUGESTAO_DESATUALIZADA · 409 CALIBRACAO_EM_ANDAMENTO. */
+  applyLivenessSuggestion: async (id: EntityId, livenessThreshold: number) =>
+    (await c.post<Envelope<DeviceCalibrationSettings>>(apiPath`/portal/devices/${id}/calibration/suggestion/apply`, { livenessThreshold })).data,
+  /** Ajuste manual, só da vivacidade. 409 CALIBRACAO_EM_ANDAMENTO. */
+  setLivenessThreshold: async (id: EntityId, livenessThreshold: number) =>
+    (await c.put<Envelope<DeviceCalibrationSettings>>(apiPath`/portal/devices/${id}/calibration/liveness-threshold`, { livenessThreshold })).data,
 });
 export type DevicesApi = ReturnType<typeof devicesApi>;

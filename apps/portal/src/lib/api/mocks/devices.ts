@@ -8,7 +8,7 @@
  */
 import { systemClock } from '../../clock';
 import type {
-  CalibrationSession, CalibrationSessionResult, Device, DeviceActivity, DeviceCalibrationSettings, EntityId,
+  CalibrationSession, CalibrationSessionResult, Device, DeviceActivity, DeviceCalibrationSettings, EntityId, LivenessSuggestion,
 } from '../contracts';
 import type { DevicesApi } from '../endpoints/devices';
 import { mockEstablishments } from './index';
@@ -184,7 +184,48 @@ export function completeMockCalibration(id: EntityId) {
   finishSession(id);
 }
 
+/** Só o totem 1 tem pareceres no mock: sugere 0,80 enquanto o limiar estiver acima disso. */
+function suggestionOf(r: Row): LivenessSuggestion {
+  const current = settingsOf(r).effectiveLivenessThreshold;
+  const has = r.device.id === '1' && current > 0.8;
+  return {
+    currentThreshold: current,
+    suggestedThreshold: has ? 0.8 : null,
+    reason: has ? null : 'insufficient_cases',
+    falseAlarms: has ? { total: 6, released: 5 } : { total: 0, released: 0 },
+    confirmedFrauds: has ? { total: 2, stillBlocked: 2 } : { total: 0, stillBlocked: 0 },
+    ignoredWithoutThreshold: 0,
+  };
+}
+
+function writeLiveness(r: Row, value: number, description: string): DeviceCalibrationSettings {
+  if (sessions.has(r.device.id)) throw mockFail(409, 'CALIBRACAO_EM_ANDAMENTO', 'Há uma calibração em andamento neste totem. Aplique ou descarte antes de mudar o limiar');
+  if (!(value >= 0.5 && value <= 0.95)) throw mockFail(422, 'VALIDATION', 'Dados inválidos', [{ path: 'livenessThreshold', message: 'O limiar de vivacidade deve ficar entre 0,50 e 0,95.' }]);
+  r.overrides = { ...r.overrides, livenessThreshold: value };
+  r.isCalibrated = true;
+  r.calibratedAt = systemClock.now().toISOString();
+  r.sourceId = null;
+  r.sourceName = null;
+  r.device.calibrationState = 'calibrado';
+  push(r, 'calibracao', description);
+  return settingsOf(r);
+}
+
 export const mockDevicesApi: DevicesApi = {
+  livenessSuggestion: async (id) => {
+    await delay();
+    return suggestionOf(find(id));
+  },
+  applyLivenessSuggestion: async (id, livenessThreshold) => {
+    await delay();
+    const row = find(id);
+    if (suggestionOf(row).suggestedThreshold !== livenessThreshold) throw mockFail(409, 'SUGESTAO_DESATUALIZADA', 'A sugestão mudou. Atualize a tela e confira o novo valor');
+    return writeLiveness(row, livenessThreshold, 'Sugestão de limiar de vivacidade aplicada');
+  },
+  setLivenessThreshold: async (id, livenessThreshold) => {
+    await delay();
+    return writeLiveness(find(id), livenessThreshold, 'Limiar de vivacidade ajustado manualmente');
+  },
   list: async (q) => {
     await delay();
     if (q.establishmentId && !mockEstablishments.some((e) => e.id === q.establishmentId)) throw mockNotFound();

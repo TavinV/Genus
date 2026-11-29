@@ -16,7 +16,7 @@
 ## 2. Cifragem
 
 - **Envelope:** `MASTER_KEY` (KEK, 32 bytes, só no ambiente) cifra a **DEK da empresa** (uma por empresa cadastrada), guardada cifrada em `chaves_empresa` (migrations 0004/0005 do banco `app`). A DEK cifra os embeddings faciais (`embeddings_faciais`; quem cifra é a engine) e, **[A CONFIRMAR]**, as colunas `_cifrado`. Rotação da KEK reencripta só as DEKs; rotação de DEK reencripta só os dados daquela empresa (`versao_chave`).
-- **Quem usa a `MASTER_KEY`:** além da engine, o processo da api do RH (`apps/api`) também a recebe, **só** para criar a DEK de uma empresa nova quando o super_admin cadastra a conta (`POST /portal/super-admin/tenants`). Sem ela, a criação responde 503 `MASTER_KEY_AUSENTE`. A chave não é guardada, não vai a log nem à auditoria.
+- **Quem usa a `MASTER_KEY`:** além da engine, o processo da api do RH (`apps/api`) também a recebe, **só** para criar a DEK de uma empresa nova quando o super_admin cadastra a conta (`POST /portal/super-admin/tenants`). Sem ela, a criação responde 503 `MASTER_KEY_AUSENTE`. A chave não é guardada, não vai a log nem à auditoria. A api do RH a usa também para decifrar, em memória, a foto de uma tentativa reprovada quando o `rh` ou o `admin` a abre (§4).
 - **AES-256-GCM, IV único por operação** (`os.urandom(12)` / `crypto.randomBytes(12)`). **`InvalidTag` nunca é silenciado**: propaga como erro e gera log `critical`.
 - Em trânsito: TLS; entre as VMs, WireGuard (os recortes de rosto são biometria).
 - Em repouso: volume cifrado no Postgres; **SSE** no bucket do S3. Backups também cifrados.
@@ -36,8 +36,13 @@
 - Consentimento formal **antes** de qualquer embedding: `consentimentos_biometricos` (versão do texto, data, IP, aparelho, revogação). Revogar apaga os embeddings, marca o status e a engine para de usá-los.
 - Exclusão pelo próprio titular e pelo RH seguem a mesma transação (Visage: `eraseUserData`): embeddings e tokens apagados, consentimento mantido como prova, cache da engine invalidado.
 - **Desligamento do colaborador** apaga a galeria facial dele (evento `employee.terminated` → `DELETE /embeddings/{tenant}/{person}`).
-- **Fotos temporárias** (modo degradado/offline) e frames de fraude: TTL de 7 dias e 24 h respectivamente, com job de limpeza.
-- **[A CONFIRMAR]** Base legal e prazo de retenção da biometria e das fotos (`01` §6, item 7).
+- **Fotos temporárias** (modo degradado/offline): TTL de 7 dias, com job de limpeza.
+- **Fotos de tentativa reprovada** (`liveness_failed`, [SPEC](../SPEC-tentativas-reprovadas.md)):
+  - cifradas em disco pela api do coletor; apagadas em definitivo depois de `FRAUD_RETENTION_DAYS` (30) dias, contados do recebimento no servidor. A linha em `tentativas_reprovadas` (sem imagem) permanece; prazo de guarda dela **[A CONFIRMAR]**;
+  - a api do RH monta a pasta **somente leitura**, decifra em memória, confere o SHA-256 e responde `no-store`. Falha de autenticação (GCM) ou de hash é erro com log `critical`;
+  - só `rh` e `admin`, no escopo de estabelecimento. Cada visualização grava `leitura_sensivel` (`rejected_attempt.photo_viewed`). A tela não tem miniaturas;
+  - sem embedding e sem identificação: a engine recusa antes de extrair o rosto. O aviso está no termo do totem.
+- **[A CONFIRMAR]** Base legal e prazo de retenção da biometria e das fotos, inclusive os 30 dias das tentativas reprovadas (`01` §6, item 7).
 
 ## 5. Acesso e auditoria
 
@@ -80,6 +85,8 @@ Acesso, correção, portabilidade, exclusão e revogação precisam ter caminho 
 | Atestado: médico e arquivo | sim (download auditado como `leitura_sensivel`) | não | não | não | não | não |
 | CID | nunca nesta etapa (não é gravado) | nunca | nunca | nunca | nunca | nunca |
 | Aprovar atestado | sim | **não** | não | não | não | não |
+| Tentativa reprovada: foto e dados | sim (foto auditada como `leitura_sensivel`) | sim (idem) | não | não | não | não |
+| Parecer sobre a tentativa e limiar de vivacidade | sim [A CONFIRMAR] | sim [A CONFIRMAR] | não | não | não | não |
 
 O `super_admin` não tem nenhuma linha desta tabela: o painel dele só mostra agregados e metadados (§5).
 

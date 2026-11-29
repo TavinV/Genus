@@ -62,6 +62,8 @@ const rawSchema = z.object({
   DEV_GALLERY_PATH: z.string().optional(),
   // Imagens de `liveness_failed`, cifradas. Relativo a apps/collector-api ou absoluto.
   FRAUD_FRAMES_DIR: z.string().default('data/fraudes'),
+  // Dias de guarda dessas imagens, contados de quando o servidor as recebeu. Prazo [A CONFIRMAR] (jurídico).
+  FRAUD_RETENTION_DAYS: positiveInt('FRAUD_RETENTION_DAYS').default(30),
   EXPOSE_TIMINGS: strictBool('EXPOSE_TIMINGS').default(false),
   DEV_TENANT_ID: positiveInt('DEV_TENANT_ID'),
   DEV_ESTABLISHMENT_ID: positiveInt('DEV_ESTABLISHMENT_ID'),
@@ -101,6 +103,7 @@ export interface Env {
   fakeCandidatesCount: number;
   devGalleryPath: string | undefined;
   fraudFramesDir: string;
+  fraudRetentionDays: number;
   exposeTimings: boolean;
   devTenantId: number;
   devEstablishmentId: number;
@@ -195,6 +198,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     fakeCandidatesCount: raw.FAKE_CANDIDATES_COUNT,
     devGalleryPath: raw.DEV_GALLERY_PATH,
     fraudFramesDir: raw.FRAUD_FRAMES_DIR,
+    fraudRetentionDays: raw.FRAUD_RETENTION_DAYS,
     exposeTimings: raw.EXPOSE_TIMINGS,
     devTenantId: raw.DEV_TENANT_ID,
     devEstablishmentId: raw.DEV_ESTABLISHMENT_ID,

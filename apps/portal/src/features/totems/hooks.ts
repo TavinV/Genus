@@ -49,6 +49,11 @@ export const useResetCalibration = () => useApiMutation((api, id: EntityId) => a
 export const useCopyCalibration = () =>
   useApiMutation((api, v: { id: EntityId; sourceDeviceId: EntityId }) => api.devices.copyCalibration(v.id, v.sourceDeviceId), { invalidates: ['calibration', 'devices'] });
 
+export const useApplyLivenessSuggestion = () =>
+  useApiMutation((api, v: { id: EntityId; livenessThreshold: number }) => api.devices.applyLivenessSuggestion(v.id, v.livenessThreshold), { invalidates: ['calibration', 'devices'] });
+export const useSetLivenessThreshold = () =>
+  useApiMutation((api, v: { id: EntityId; livenessThreshold: number }) => api.devices.setLivenessThreshold(v.id, v.livenessThreshold), { invalidates: ['calibration', 'devices'] });
+
 /** Aba visível? Sem isso o acompanhamento da calibração continuaria consultando com a aba escondida. */
 export function usePageVisible() {
   const [visible, setVisible] = useState(true);

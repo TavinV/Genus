@@ -24,6 +24,8 @@ const RULES = {
   'nav.closings': ['admin', 'rh', 'contador'],
   'nav.reports': ['admin', 'rh', 'contador'],
   'nav.devices': ['admin', 'rh'],
+  /** Foto de rosto: só rh e admin (rejected-attempts/routes.ts). */
+  'nav.rejectedAttempts': ['admin', 'rh'],
   'nav.settings': ['admin', 'rh'],
   'nav.schedules': ['admin', 'rh'],
   /** Usuários do portal: convidar e revogar (invites/routes.ts). */

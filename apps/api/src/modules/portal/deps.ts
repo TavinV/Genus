@@ -4,6 +4,7 @@ import type { ArpPunchReader } from '../../arp/punch-reader';
 import type { Database } from '../../db/client';
 import type { PortalAccess } from '../../http/access';
 import type { FileStorage } from '../../storage/file-storage';
+import type { FraudFrameSource } from '../rejected-attempts/frames';
 import type { PinPepper } from '../employees/pin';
 import type { CertificateAiRegistry } from '../certificate-analysis/ai/registry';
 import type { HealthDataCipher } from '../certificate-analysis/health-crypto';
@@ -21,6 +22,8 @@ export interface PortalDeps {
   posting?: DayPostingHook;
   /** Arquivos de atestado. */
   storage: FileStorage;
+  /** Imagens de tentativa de fraude (pasta do coletor, só leitura). Sem `masterKeyHex`, a foto responde 503. */
+  fraudFrames: { source: FraudFrameSource; masterKeyHex: string | null };
   /** Engine facial; null = cadastro facial indisponível (503). */
   engine: FacialEngineClient | null;
   /** Limiares padrão da engine, para o valor efetivo de um totem não calibrado (docs/totem-contrato.md §3.1). */

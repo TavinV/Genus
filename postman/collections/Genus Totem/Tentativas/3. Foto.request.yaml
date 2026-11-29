@@ -1,0 +1,15 @@
+$kind: http-request
+description: "Cada chamada grava `leitura_sensivel` na auditoria."
+url: "{{portalUrl}}/portal/rejected-attempts/{{attemptId}}/photo"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (!pm.collectionVariables.get('attemptId')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('200 com a foto ou 410 se já apagada', () => pm.expect(pm.response.code).to.be.oneOf([200, 410]));
+      if (pm.response.code === 200) pm.test('Sem cache', () => pm.expect(pm.response.headers.get('cache-control')).to.eql('no-store'));
+    language: text/javascript
+order: 3000

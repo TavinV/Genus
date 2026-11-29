@@ -40,6 +40,12 @@ export const PORTAL_ERROR_CODES = [
   'CALIBRACAO_EM_ANDAMENTO',
   'CALIBRACAO_NAO_AGUARDANDO',
   'CALIBRACAO_SEM_ORIGEM',
+  /** A sugestão de limiar mudou desde que a tela foi aberta. */
+  'SUGESTAO_DESATUALIZADA',
+  'APARELHO_COM_TENTATIVAS',
+  /** Tentativas reprovadas na vivacidade (modules/rejected-attempts). */
+  'TENTATIVA_JA_ANALISADA',
+  'FOTO_APAGADA',
   // Super admin (modules/super-admin, docs/prompts/super-admin-contrato.md)
   'ACCOUNT_SUSPENDED',
   /** super_admin sem 2FA: a sessão só serve para ativá-lo (o portal leva à tela de ativação). */

@@ -24,7 +24,7 @@ export const SIDEBAR_PREF = 'genus.ui.sidebar';
 
 type Pending = Partial<Record<NonNullable<NavItem['attention']>, number>>;
 
-/** Quantos itens esperam o RH (atestados e ajustes pendentes). Só `meta.total`; falha não mostra nada. */
+/** Quantos itens esperam o RH (atestados, ajustes e tentativas reprovadas). Só `meta.total`; falha não mostra nada. */
 function usePending(): Pending {
   const { me } = useSession();
   const quiet = { retry: false, staleTime: 60_000, refetchOnWindowFocus: false } as const;
@@ -40,7 +40,14 @@ function usePending(): Pending {
     (api, signal) => api.adjustments.list({ status: 'pendente', pageSize: 1 }, signal),
     { ...quiet, enabled: can(me.role, 'nav.adjustments') },
   );
+  const rejectedAttempts = useApiQuery(
+    'rejectedAttempts',
+    { attention: 'pendente' },
+    (api, signal) => api.rejectedAttempts.list({ status: ['pendente'], pageSize: 1 }, signal),
+    { ...quiet, enabled: can(me.role, 'nav.rejectedAttempts') },
+  );
   return {
+    rejectedAttempts: rejectedAttempts.isSuccess ? rejectedAttempts.data.meta.total : undefined,
     certificates: certificates.isSuccess ? certificates.data.meta.total : undefined,
     adjustments: adjustments.isSuccess ? adjustments.data.meta.total : undefined,
   };

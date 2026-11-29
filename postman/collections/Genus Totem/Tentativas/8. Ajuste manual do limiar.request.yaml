@@ -1,0 +1,17 @@
+$kind: http-request
+description: "O recomendado é calibrar com pessoas; o ajuste manual é auditado."
+url: "{{portalUrl}}/portal/devices/{{deviceId}}/calibration/liveness-threshold"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"livenessThreshold": 0.84}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('Só a vivacidade muda', () => { pm.expect(d.livenessThreshold).to.be.closeTo(0.84, 0.0001); pm.expect(d.recognitionThreshold).to.eql(null); });
+    language: text/javascript
+order: 8000

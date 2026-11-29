@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{portalUrl}}/portal/devices/{{deviceId}}/calibration/suggestion/apply"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"livenessThreshold": 0.8}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status 409', () => pm.response.to.have.status(409));
+      pm.test('Código', () => pm.expect(pm.response.json().code).to.eql('SUGESTAO_DESATUALIZADA'));
+    language: text/javascript
+order: 7000

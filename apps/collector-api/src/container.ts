@@ -22,6 +22,7 @@ import { FakeCandidateProvider } from './candidates/fake-candidate-provider';
 import type { AppDeps } from './app';
 import type { Env } from './config/env';
 import { HttpEngineClient } from './engine/http-engine-client';
+import { startFraudFrameRetention } from './modules/punches/fraud-frame-retention';
 import { FsFraudFrameStore } from './modules/punches/fraud-frame-store';
 import { PunchRepository } from './modules/punches/repository';
 import { PunchService } from './modules/punches/service';
@@ -76,6 +77,8 @@ export interface Container {
   engine: EngineClient;
   repository: PunchRepository;
   queuePublisher: QueuePublisher;
+  /** Liga as tarefas periódicas (só o processo da api chama): a retenção das imagens de fraude. */
+  startJobs(): void;
   close(): Promise<void>;
 }
 
@@ -127,6 +130,8 @@ export function createContainer(
     overrides.queuePublisher ?? closablePublisher ?? new DisabledQueuePublisher();
 
   const repository = new PunchRepository(pool);
+  const fraudFramesDir = path.resolve(APP_ROOT, env.fraudFramesDir);
+  let stopRetention: (() => void) | undefined;
   const punchService = new PunchService({
     repository,
     candidates: candidateProvider,
@@ -134,7 +139,7 @@ export function createContainer(
     clock,
     logger,
     queuePublisher,
-    fraudFrames: new FsFraudFrameStore(path.resolve(APP_ROOT, env.fraudFramesDir), env.masterKey),
+    fraudFrames: new FsFraudFrameStore(fraudFramesDir, env.masterKey),
   });
   const punchStatusService = new PunchStatusService({ repository, queuePublisher, logger });
 
@@ -166,7 +171,16 @@ export function createContainer(
       // Swagger só em dev (e só para 127.0.0.1/::1, ver plugins/api-docs.ts).
       apiDocs: env.appEnv === 'dev',
     },
+    startJobs: () => {
+      stopRetention ??= startFraudFrameRetention({
+        dir: fraudFramesDir,
+        retentionDays: env.fraudRetentionDays,
+        clock,
+        logger,
+      });
+    },
     close: async () => {
+      stopRetention?.();
       await closablePublisher?.close();
       await pool.end();
       await appPool?.end();

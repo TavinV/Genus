@@ -12,6 +12,7 @@ import { establishmentRoutes } from '../establishments/routes';
 import { facialRoutes } from '../facial/routes';
 import { holidayRoutes } from '../holidays/routes';
 import { overviewRoutes } from '../overview/routes';
+import { rejectedAttemptRoutes } from '../rejected-attempts/routes';
 import { inviteRoutes } from '../invites/routes';
 import { orgUnitRoutes } from '../org-units/routes';
 import { scheduleRoutes } from '../schedules/routes';
@@ -36,6 +37,7 @@ export const portalRoutes: FastifyPluginAsyncZod<PortalDeps> = async (app, deps)
   await app.register(employeePortalRoutes, deps);
   await app.register(facialRoutes, deps);
   await app.register(deviceRoutes, deps);
+  await app.register(rejectedAttemptRoutes, deps);
   await app.register(totemRoutes, deps);
   await app.register(establishmentRoutes, deps);
   await app.register(inviteRoutes, deps);

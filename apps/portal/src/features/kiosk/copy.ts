@@ -146,7 +146,7 @@ export const COPY = {
     ],
     [
       'Verificação antifraude.',
-      'Quando uma tentativa de registro de ponto é reprovada na verificação antifraude (por exemplo, uma foto ou uma tela no lugar do rosto), a foto dessa tentativa é guardada para auditoria.',
+      'Quando uma tentativa de registro de ponto é reprovada na verificação antifraude (por exemplo, uma foto ou uma tela no lugar do rosto), a foto dessa tentativa é guardada para auditoria e apagada depois de 30 dias.',
     ],
     [
       'Seus direitos.',

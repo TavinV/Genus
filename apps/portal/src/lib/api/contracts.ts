@@ -1037,7 +1037,7 @@ export interface OverviewKpi {
   comparison: string;
 }
 
-export type OverviewAlertTarget = 'apuracao' | 'escalas' | 'colaboradores' | 'ajustes' | 'atestados' | 'banco-horas';
+export type OverviewAlertTarget = 'apuracao' | 'escalas' | 'colaboradores' | 'ajustes' | 'atestados' | 'banco-horas' | 'tentativas';
 
 export interface OverviewAlert {
   id: string;
@@ -1264,6 +1264,53 @@ export interface DeviceActivity {
   type: 'sincronizacao' | 'conexao' | 'desconexao' | 'calibracao' | 'cadastro_facial' | 'chave_regenerada' | 'ativado' | 'desativado';
   /** Texto sem dado pessoal (ex.: "Lote de 214 batidas recebido"). */
   description: string;
+}
+
+// ---- Limiar de vivacidade e tentativas reprovadas (docs/SPEC-tentativas-reprovadas.md) ----
+
+/** GET /portal/devices/:id/calibration/suggestion. */
+export interface LivenessSuggestion {
+  currentThreshold: number;
+  suggestedThreshold: number | null;
+  /** Por que não há sugestão (null quando há). */
+  reason: 'insufficient_cases' | 'limited_by_fraud' | 'at_minimum' | null;
+  falseAlarms: { total: number; released: number };
+  confirmedFrauds: { total: number; stillBlocked: number };
+  /** Alarmes falsos antigos, sem o limiar da hora: ficam fora da conta. */
+  ignoredWithoutThreshold: number;
+}
+
+export const REJECTED_ATTEMPT_STATUSES = ['pendente', 'fraude_confirmada', 'alarme_falso'] as const;
+export type RejectedAttemptStatus = (typeof REJECTED_ATTEMPT_STATUSES)[number];
+
+export interface RejectedAttempt {
+  id: EntityId;
+  establishmentId: EntityId;
+  establishmentName: string;
+  deviceId: EntityId;
+  deviceName: string;
+  /** ISO 8601 */
+  capturedAt: string;
+  receivedAt: string;
+  /** Fuso do estabelecimento. */
+  timezone: string;
+  livenessScore: number | null;
+  livenessThreshold: number | null;
+  status: RejectedAttemptStatus;
+  hasPhoto: boolean;
+  photoDeletedAt: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+}
+
+export interface RejectedAttemptListQuery extends PaginationQuery {
+  establishmentId?: EntityId;
+  deviceId?: EntityId;
+  status?: readonly RejectedAttemptStatus[];
+  /** AAAA-MM-DD, no fuso do estabelecimento. */
+  from?: string;
+  to?: string;
 }
 
 // ---- [MOCK] Relatórios e Configurações (prévias, sem back) ----

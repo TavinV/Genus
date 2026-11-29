@@ -169,6 +169,20 @@
       "when": 1795832697628,
       "tag": "0023_convites_usuario_colaborador",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795983410114,
+      "tag": "0024_tentativas_reprovadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795983411805,
+      "tag": "0025_tentativas_reprovadas_regras",
+      "breakpoints": true
     }
   ]
 }

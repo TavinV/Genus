@@ -3,7 +3,9 @@
  * teste lê batidas), app com login de verdade (Better Auth) e os módulos do
  * portal. Pessoas, CPFs e senhas são fictícios.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { Writable } from 'node:stream';
 import { startArpTestDatabase, type ArpTestDatabase } from '@genus/db-arp';
 import { createLogger, FixedClock, SystemClock, type Clock } from '@genus/shared';
@@ -20,6 +22,7 @@ import { UserService } from '../../src/modules/auth/user-service';
 import type { FacialEngineClient } from '../../src/modules/facial/engine-client';
 import type { PinPepper } from '../../src/modules/employees/pin';
 import { deriveInviteCpfKey } from '../../src/modules/invites/crypto';
+import { FsFraudFrameSource } from '../../src/modules/rejected-attempts/frames';
 import { MemoryStorage } from '../../src/storage/file-storage';
 import { CertificateAiRegistry, MOCK_ONLY_CONFIG } from '../../src/modules/certificate-analysis/ai/registry';
 import { HealthDataCipher } from '../../src/modules/certificate-analysis/health-crypto';
@@ -52,6 +55,8 @@ export interface HarnessOptions {
   gestorEnabled?: boolean;
   clock?: Clock;
   engine?: FacialEngineClient | null;
+  /** KEK das fotos de fraude; null = sem chave. Padrão: TEST_MASTER_KEY. */
+  fraudMasterKey?: string | null;
   /** Provedores de IA da análise de atestado (padrão: só a mock). */
   certificateAi?: CertificateAiRegistry;
   /** Cifra do dado de saúde; null = sem chave. Padrão: chave fictícia de teste. */
@@ -110,6 +115,8 @@ export class PortalHarness {
   app!: FastifyInstance;
   users!: UserService;
   storage = new MemoryStorage();
+  /** Pasta (vazia até o teste gravar) das imagens de fraude. */
+  readonly fraudDir = path.join(tmpdir(), `genus-rh-fraudes-${randomBytes(8).toString('hex')}`);
   readonly logLines: string[] = [];
   private arpPool: pg.Pool | null = null;
 
@@ -161,6 +168,7 @@ export class PortalHarness {
         storage: this.storage,
         engine: o.engine ?? null,
         engineDefaults: { recognitionThreshold: 1.1, livenessThreshold: 0.85 },
+        fraudFrames: { source: new FsFraudFrameSource(this.fraudDir), masterKeyHex: o.fraudMasterKey === undefined ? TEST_MASTER_KEY : o.fraudMasterKey },
         pin: { current: TEST_PEPPER, all: [TEST_PEPPER] },
         maxAttachmentBytes: 1024 * 1024,
         inviteCpfHashKey: deriveInviteCpfKey(SECRET),

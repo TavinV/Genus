@@ -17,6 +17,7 @@ import {
   employeeSchedules,
   establishments,
   medicalCertificates,
+  rejectedAttempts,
   timeAdjustments,
   timesheetIssues,
   vacationInstallments,
@@ -161,6 +162,16 @@ export class OverviewService {
       expiring += s.expiringIn30DaysMinutes;
     }
 
+    // Foto de rosto: só rh e admin veem (docs/SPEC-tentativas-reprovadas.md §2).
+    const rejected =
+      ctx.role === 'rh' || ctx.role === 'admin'
+        ? await db
+            .select({ n: count() })
+            .from(rejectedAttempts)
+            .where(and(eq(rejectedAttempts.tenantId, tenantId), eq(rejectedAttempts.establishmentId, est.id), eq(rejectedAttempts.status, 'pendente')))
+            .then((r) => r[0]!.n)
+        : 0;
+
     const comparison = `vs. ${fmtDate(prev.from)} a ${fmtDate(prev.to)}`;
     const kpis: Kpi[] = [
       { key: 'workedHours', label: 'Horas trabalhadas', value: hours(cur.worked), unit: 'h', ...variation(cur.worked, before.worked, hours), tone: toneFor('higherIsBetter', cur.worked, before.worked), comparison },
@@ -179,6 +190,8 @@ export class OverviewService {
     });
 
     const alerts: Alert[] = [];
+    if (rejected > 0)
+      alerts.push({ id: 'rejected-attempts', severity: 'sinal', title: `${plural(rejected, 'tentativa reprovada para analisar', 'tentativas reprovadas para analisar')}`, text: 'Batidas recusadas pela verificação antifraude. Reprovação não prova fraude.', cta: 'Analisar tentativas', target: 'tentativas' });
     if (cur.inconsistent > 0)
       alerts.push({ id: 'inconsistent-days', severity: 'alerta', title: `${plural(cur.inconsistent, 'dia inconsistente', 'dias inconsistentes')}`, text: 'Há pendências na apuração que impedem o fechamento do período.', cta: 'Revisar apuração', target: 'apuracao' });
     if (withoutSchedule > 0)

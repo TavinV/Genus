@@ -8,7 +8,7 @@ export const overviewQuery = z
   .refine((q) => !q.from || !q.to || (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 <= 92, { path: ['to'], message: 'no máximo 93 dias' });
 
 export const KPI_KEYS = ['workedHours', 'overtimeHours', 'absences', 'pendingAdjustments', 'pendingCertificates', 'activeVacations', 'timeBankBalance'] as const;
-export const ALERT_TARGETS = ['apuracao', 'escalas', 'colaboradores', 'ajustes', 'atestados', 'banco-horas'] as const;
+export const ALERT_TARGETS = ['apuracao', 'escalas', 'colaboradores', 'ajustes', 'atestados', 'banco-horas', 'tentativas'] as const;
 
 const kpi = z.strictObject({
   key: z.enum(KPI_KEYS),

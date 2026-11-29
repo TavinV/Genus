@@ -267,6 +267,7 @@ export class PunchService {
         receivedAt: this.deps.clock.now(),
         traceId,
         livenessScore,
+        livenessThreshold: ctx.livenessThreshold ?? null,
         image: input.image,
         imageMime: input.imageMime,
       });

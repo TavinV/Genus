@@ -164,6 +164,46 @@ export const COPY = {
     copyConfirmLabel: 'Copiar calibração',
     copied: 'Calibração copiada.',
   },
+
+  threshold: {
+    title: 'Limiar de vivacidade',
+    text: 'É o quanto a imagem precisa parecer um rosto presente. Maior = mais rígido contra foto e tela, e mais pessoas de verdade recusadas.',
+    sessionOpen: 'Há uma calibração em andamento. Aplique ou descarte antes de mudar o limiar.',
+    what: 'a sugestão de limiar',
+    suggestionTitle: 'Sugestão pelas tentativas analisadas',
+    current: 'Atual',
+    suggested: 'Sugerido',
+    effect: (released: number, alarms: number, blocked: number, frauds: number) =>
+      `Com o valor sugerido, ${released} de ${alarms} alarmes falsos passariam por esta verificação` +
+      (frauds > 0 ? ` e ${blocked} de ${frauds} fraudes confirmadas continuariam recusadas.` : '.'),
+    considered: (alarms: number, frauds: number) =>
+      `Pareceres desde a última calibração: ${alarms} ${alarms === 1 ? 'alarme falso' : 'alarmes falsos'} e ${frauds} ${frauds === 1 ? 'fraude confirmada' : 'fraudes confirmadas'}.`,
+    ignored: (n: number) => `${n} ${n === 1 ? 'alarme falso antigo ficou fora' : 'alarmes falsos antigos ficaram fora'}: não há registro do limiar da época.`,
+    reason: {
+      insufficient_cases: 'Ainda não há sugestão: faltam alarmes falsos que um ajuste pequeno liberaria (são necessários 5).',
+      limited_by_fraud: 'Não há sugestão: as fraudes confirmadas impedem baixar o limiar o bastante.',
+      at_minimum: 'O limiar já está no mínimo. Não há o que baixar.',
+    },
+    review: 'Ver tentativas reprovadas',
+    apply: 'Aplicar sugestão',
+    applyTitle: 'Aplicar a sugestão?',
+    applyText: (from: string, to: string) =>
+      `O limiar deste totem passa de ${from} para ${to}. Atenção: a sugestão só enxerga o que foi recusado; baixar o limiar pode liberar fraudes que nunca foram vistas.`,
+    applied: 'Sugestão aplicada.',
+    manualTitle: 'Ajuste manual',
+    manualText: 'O ideal é calibrar o totem com pessoas. Use o ajuste manual só quando a calibração não for possível.',
+    manualLabel: 'Novo limiar',
+    manualHint: 'De 0,50 a 0,95.',
+    manualInvalid: 'Use um valor de 0,50 a 0,95, com até duas casas.',
+    manualButton: 'Ajustar manualmente',
+    manualConfirmTitle: 'Ajustar o limiar manualmente?',
+    manualConfirmText: (from: string, to: string, lower: boolean) =>
+      'O ideal é calibrar o totem com pessoas e evitar ajustes manuais: um valor escolhido sem teste pode ' +
+      (lower ? 'deixar passar fotos e telas no lugar do rosto.' : 'recusar pessoas de verdade.') +
+      ` O limiar deste totem passa de ${from} para ${to}.`,
+    manualConfirm: 'Ajustar mesmo assim',
+    manualDone: 'Limiar ajustado.',
+  },
 } as const;
 
 export const ACTIVITY_TYPE: Record<DeviceActivity['type'], string> = {

@@ -32,4 +32,5 @@ export const ALERT_ROUTE: Record<OverviewAlertTarget, string> = {
   ajustes: '/rh/ajustes',
   atestados: '/rh/atestados',
   'banco-horas': '/rh/banco-horas',
+  tentativas: '/rh/tentativas',
 };

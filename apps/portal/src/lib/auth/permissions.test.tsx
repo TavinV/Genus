@@ -27,7 +27,7 @@ describe('regras de exibição', () => {
     expect(can('colaborador', 'employee.portal')).toBe(true);
   });
   it('contador só vê fechamento, relatórios e colaboradores', () => {
-    const navs = ['nav.overview', 'nav.employees', 'nav.timesheets', 'nav.adjustments', 'nav.vacations', 'nav.certificates', 'nav.timeBank', 'nav.closings', 'nav.reports', 'nav.devices', 'nav.settings'] as const;
+    const navs = ['nav.overview', 'nav.employees', 'nav.timesheets', 'nav.adjustments', 'nav.vacations', 'nav.certificates', 'nav.timeBank', 'nav.closings', 'nav.reports', 'nav.devices', 'nav.rejectedAttempts', 'nav.settings'] as const;
     expect(navs.filter((a) => can('contador', a))).toEqual(['nav.employees', 'nav.closings', 'nav.reports']);
   });
   it('abono só o RH decide; gestor decide os demais ajustes', () => {

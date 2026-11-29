@@ -39,7 +39,7 @@ describe('Totem: cadastrar meu rosto', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sou eu, continuar' }));
     const terms = screen.getByRole('region', { name: 'Termo de consentimento' });
     expect(terms).toHaveTextContent('ao RH da sua empresa');
-    expect(terms).toHaveTextContent('guardada para auditoria');
+    expect(terms).toHaveTextContent('guardada para auditoria e apagada depois de 30 dias');
     expect(await axe(container)).toHaveNoViolations();
     await userEvent.click(screen.getByRole('button', { name: 'Aceito e quero continuar' }));
 
