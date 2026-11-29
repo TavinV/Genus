@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{portalUrl}}/portal/devices/{{deviceId}}/calibration/liveness-threshold"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"livenessThreshold": 0.2}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 9000

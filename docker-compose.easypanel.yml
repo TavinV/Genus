@@ -223,6 +223,8 @@ services:
       QUEUE_ATTEMPTS: ${QUEUE_ATTEMPTS:-5}
       FAKE_CANDIDATES_ENABLED: "false"
       EXPOSE_TIMINGS: "false"
+      # Dias de guarda das imagens de fraude; depois são apagadas em definitivo. Prazo [A CONFIRMAR].
+      FRAUD_RETENTION_DAYS: ${FRAUD_RETENTION_DAYS:-30}
     expose: ["3001"]
     # Imagens de tentativa de fraude (cifradas). O contêiner é read_only; sem o volume nada é guardado.
     volumes:
@@ -270,6 +272,8 @@ services:
       ENGINE_API_KEY: ${ENGINE_API_KEY}
       ATTACHMENTS_DIR: /repo/apps/api/data/anexos
       MAX_ATTACHMENT_BYTES: ${MAX_ATTACHMENT_BYTES:-10485760}
+      # Imagens de fraude gravadas pela api do coletor (volume collector-fraudes, aqui só leitura).
+      FRAUD_FRAMES_DIR: /repo/apps/collector-api/data/fraudes
       PORTAL_GESTOR_ENABLED: "false"
       CERTIFICATE_AI_PROVIDER: ${CERTIFICATE_AI_PROVIDER:-}
       CERTIFICATE_AI_MODEL: ${CERTIFICATE_AI_MODEL:-}
@@ -299,6 +303,7 @@ services:
       start_period: 20s
     volumes:
       - rh-anexos:/repo/apps/api/data
+      - collector-fraudes:/repo/apps/collector-api/data:ro
     mem_limit: 384m
     read_only: true
     tmpfs: ["/tmp"]

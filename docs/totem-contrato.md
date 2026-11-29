@@ -49,7 +49,7 @@ Erros `{ error, code }`, 404 fora do escopo, `tenantId` sempre da sessão/aparel
 | `POST /devices` | `{ establishmentId, name }` | `{ device: Device, apiKey }` · 409 `APARELHO_NOME_DUPLICADO` |
 | `GET /devices/:id` | | `Device` |
 | `PATCH /devices/:id` | `{ name?, isActive? }` | `Device` |
-| `DELETE /devices/:id` | | 204 · 409 `APARELHO_COM_BATIDAS` |
+| `DELETE /devices/:id` | | 204 · 409 `APARELHO_COM_BATIDAS`, `APARELHO_COM_TENTATIVAS` |
 | `POST /devices/:id/regenerate-key` | | `{ device, apiKey }` |
 | `GET /devices/:id/activity` | | `DeviceActivity[]` (últimos 50) |
 | `GET /devices/:id/calibration` | | `DeviceCalibrationSettings` |
@@ -59,6 +59,11 @@ Erros `{ error, code }`, 404 fora do escopo, `tenantId` sempre da sessão/aparel
 | `PUT /devices/:id/calibration/settings` | `{ recognitionThreshold, livenessThreshold }` | `DeviceCalibrationSettings` (sessão `calculada` → `aplicada`) |
 | `DELETE /devices/:id/calibration/settings` | | `DeviceCalibrationSettings` (volta ao padrão) |
 | `POST /devices/:id/calibration/copy` | `{ sourceDeviceId }` | `DeviceCalibrationSettings` · 404 se de outro estabelecimento |
+| `GET /devices/:id/calibration/suggestion` | | `{ currentThreshold, suggestedThreshold, reason, falseAlarms, confirmedFrauds, ignoredWithoutThreshold }` |
+| `POST /devices/:id/calibration/suggestion/apply` | `{ livenessThreshold }` | `DeviceCalibrationSettings` · 409 `SUGESTAO_DESATUALIZADA`, `CALIBRACAO_EM_ANDAMENTO` |
+| `PUT /devices/:id/calibration/liveness-threshold` | `{ livenessThreshold }` (0,50 a 0,95) | `DeviceCalibrationSettings` (ajuste manual, só a vivacidade) · 409 `CALIBRACAO_EM_ANDAMENTO` |
+
+A sugestão e o ajuste manual gravam `limiar_vivacidade` e `calibrado_em` e zeram `calibracao_origem_id`; o limiar de reconhecimento não muda. O portal pede confirmação nos dois e, no ajuste manual, recomenda calibrar com pessoas. Regra da sugestão: [SPEC-tentativas-reprovadas.md](SPEC-tentativas-reprovadas.md) §7.
 
 `Device`: `{ id, establishmentId, name, isActive, connection: 'online'|'offline'|'inativo', lastSyncAt, pendingPunches, appVersion, calibrationState: 'calibrado'|'padrao'|'desatualizado', hasPunches, keyPrefix, createdAt }`. `connection`: `inativo` se `!isActive`; `online` se `ultima_conexao_em` há ≤ 2 min (Clock); senão `offline`. `pendingPunches`: 0 (o totem web envia na hora). `hasPunches`: existe registro do aparelho no `arp` (leitura). `calibrationState`: `calibrado` se tem limiares; `padrao` se NULL.
 
@@ -101,7 +106,7 @@ O serviço de cadastro facial existente (`modules/facial/enrollment.ts`) é reut
 
 ### 4.1 Imagens de tentativa de fraude
 
-Quando a engine responde `liveness_failed` (rotas `/coletor/batidas` e `/coletor/totem/batidas`), a api grava a imagem **cifrada** (AES-256-GCM; chave por HKDF da `MASTER_KEY`, info `genus:fraud-frames:v1`; arquivo = IV de 12 bytes, tag de 16 bytes, cifrado) em `FRAUD_FRAMES_DIR/<tenantId>/<AAAA-MM-DD de capturedAt, UTC>/<deviceId>-<deviceSequence>.jpg.enc`, com um `.json` de metadados (`tenantId`, `establishmentId`, `deviceId`, `deviceSequence`, `capturedAt`, `receivedAt`, `traceId`, `livenessScore`, `mime`, `sha256`, `sizeBytes`). O reenvio não regrava. Falha ao gravar não muda a resposta (só log, sem imagem). Nada é apagado automaticamente: prazo de retenção, base legal e aviso ao titular **[A CONFIRMAR]**. Acesso só por quem opera o servidor: `pnpm fraud:frames --tenant <id> [--date AAAA-MM-DD] [--out <pasta>]`. No Docker a pasta fica no volume `collector-fraudes`; trocar a `MASTER_KEY` torna as imagens antigas ilegíveis.
+Quando a engine responde `liveness_failed` (rotas `/coletor/batidas` e `/coletor/totem/batidas`), a api grava a imagem **cifrada** (AES-256-GCM; chave por HKDF da `MASTER_KEY`, info `genus:fraud-frames:v1`; arquivo = IV de 12 bytes, tag de 16 bytes, cifrado) em `FRAUD_FRAMES_DIR/<tenantId>/<AAAA-MM-DD de capturedAt, UTC>/<deviceId>-<deviceSequence>.jpg.enc`, com um `.json` de metadados (`tenantId`, `establishmentId`, `deviceId`, `deviceSequence`, `capturedAt`, `receivedAt`, `traceId`, `livenessScore`, `livenessThreshold` (o enviado à engine; `null` = padrão dela), `mime`, `sha256`, `sizeBytes`). O reenvio não regrava. Falha ao gravar não muda a resposta (só log, sem imagem). O coletor apaga o par `FRAUD_RETENTION_DAYS` (30) dias depois de `receivedAt`, na partida e uma vez por dia; prazo e base legal **[A CONFIRMAR]**. O aviso ao titular está no termo do totem. O RH vê as tentativas em `/rh/tentativas` (a api do RH lê o volume somente leitura, [SPEC-tentativas-reprovadas.md](SPEC-tentativas-reprovadas.md)). Quem opera o servidor também pode usar: `pnpm fraud:frames --tenant <id> [--date AAAA-MM-DD] [--out <pasta>]`. No Docker a pasta fica no volume `collector-fraudes`; trocar a `MASTER_KEY` torna as imagens antigas ilegíveis.
 
 ## 5. Front (`apps/portal`)
 

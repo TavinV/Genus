@@ -81,6 +81,7 @@ describe('imagem de tentativa de fraude', () => {
       receivedAt: SERVER_NOW,
       traceId: expect.any(String),
       livenessScore: 0.12,
+      livenessThreshold: null,
       mime: 'image/jpeg',
       sha256: createHash('sha256').update(JPEG).digest('hex'),
       sizeBytes: JPEG.length,
@@ -89,6 +90,16 @@ describe('imagem de tentativa de fraude', () => {
     expect((await postPunch(a, { deviceSequence: 5 })).json().data).toEqual(EXPECTED);
     expect(await readdir(folder(a))).toHaveLength(2);
     expect((await readFile(path.join(folder(a), '100-5.jpg.enc'))).equals(encrypted)).toBe(true);
+  });
+
+  it('grava o limiar de vivacidade do aparelho, o mesmo enviado à engine', async () => {
+    const key = 'gk_' + 'e'.repeat(40);
+    const deviceId = await seedDevice(app, { tenantId: 1, establishmentId: 10, key, liveness: 0.8 });
+    const a = await start({ APP_READONLY_DATABASE_URL: app.readerUrl });
+    const { payload, headers } = await multipartBody({ deviceSequence: 3 });
+    await a.app.inject({ method: 'POST', url: '/coletor/totem/batidas', payload, headers: { ...headers, 'x-device-key': key } });
+    const meta = JSON.parse(await readFile(path.join(folder(a), `${deviceId}-3.json`), 'utf8'));
+    expect(meta.livenessThreshold).toBeCloseTo(0.8, 5);
   });
 
   it('vale para a rota do totem, na conta e no aparelho da chave', async () => {

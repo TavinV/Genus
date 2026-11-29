@@ -7,6 +7,8 @@ import type { AppDeps } from './app';
 import type { Env } from './config/env';
 import { createDatabase, type DatabaseHandle } from './db/client';
 import { createAuth } from './modules/auth/auth';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { PgArpPunchReader } from './arp/punch-reader';
 import { PortalAccess } from './http/access';
@@ -14,6 +16,8 @@ import { CertificateAiRegistry } from './modules/certificate-analysis/ai/registr
 import { HealthDataCipher } from './modules/certificate-analysis/health-crypto';
 import { HttpFacialEngineClient } from './modules/facial/engine-client';
 import { deriveInviteCpfKey } from './modules/invites/crypto';
+import { FsFraudFrameSource } from './modules/rejected-attempts/frames';
+import { startRejectedAttemptIndexer } from './modules/rejected-attempts/indexer';
 import { LocalDiskStorage } from './storage/file-storage';
 import { PgArpOpsReader } from './arp/ops-reader';
 import { PgRecognitionStatsReader } from './arp/recognition-reader';
@@ -24,13 +28,17 @@ import { startDayRecalculation, type DayRecalculationConsumer } from './modules/
 
 /** Versão exibida na saúde dos sistemas (sem segredo). APP_VERSION vem do deploy; padrão = pacote. */
 const API_VERSION = process.env.APP_VERSION ?? '0.0.0';
+const APP_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 export interface Container {
   appDeps: AppDeps;
   logger: Logger;
   clock: Clock;
   database: DatabaseHandle;
-  /** Liga os consumidores de fila (só o processo da api chama). Sem VALKEY_URL, não liga nada. */
+  /**
+   * Liga as tarefas de fundo (só o processo da api chama): o indexador das tentativas reprovadas e os
+   * consumidores de fila (estes só com VALKEY_URL).
+   */
   startWorkers(): void;
   close(): Promise<void>;
 }
@@ -74,7 +82,11 @@ export function createContainer(env: Env, overrides: { logger?: Logger; clock?: 
     if (!env.collectorApiUrl) logger.warn('super_admin: sem COLLECTOR_API_URL, a saúde da api do coletor não é consultada');
   }
 
+  const fraudFrames = new FsFraudFrameSource(path.resolve(APP_ROOT, env.fraudFramesDir));
+  if (env.masterKeyHex === null) logger.warn('tentativas reprovadas: sem MASTER_KEY, as fotos não abrem (503 MASTER_KEY_AUSENTE)');
+
   let recalculation: DayRecalculationConsumer | null = null;
+  let indexer: { stop(): Promise<void> } | null = null;
   const container: Container = {
     logger,
     clock,
@@ -95,6 +107,7 @@ export function createContainer(env: Env, overrides: { logger?: Logger; clock?: 
         storage: new LocalDiskStorage(env.attachmentsDir),
         engine: env.engine ? new HttpFacialEngineClient({ baseUrl: env.engine.url, apiKey: env.engine.apiKey }) : null,
         engineDefaults: env.engineDefaults,
+        fraudFrames: { source: fraudFrames, masterKeyHex: env.masterKeyHex },
         pin: { current: pinPepper, all: [pinPepper] },
         maxAttachmentBytes: env.maxAttachmentBytes,
         inviteCpfHashKey,
@@ -119,6 +132,13 @@ export function createContainer(env: Env, overrides: { logger?: Logger; clock?: 
       },
     },
     startWorkers: () => {
+      indexer ??= startRejectedAttemptIndexer({
+        db: database.db,
+        source: fraudFrames,
+        clock,
+        logger,
+        defaultLivenessThreshold: env.engineDefaults.livenessThreshold,
+      });
       if (recalculation) return;
       if (!env.valkeyUrl) {
         logger.warn('apuração automática desligada: sem VALKEY_URL, o dia só é calculado a pedido');
@@ -137,6 +157,7 @@ export function createContainer(env: Env, overrides: { logger?: Logger; clock?: 
     close: async () => {
       // Primeiro o consumidor: os jobs ativos ainda usam os dois bancos.
       await recalculation?.close();
+      await indexer?.stop();
       await queues?.close();
       await arpPool.end();
       await database.close();

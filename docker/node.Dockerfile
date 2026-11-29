@@ -38,8 +38,10 @@ ARG DIR
 ENV APP_DIR=${DIR}
 COPY --from=deps /repo ./
 COPY . .
-RUN mkdir -p /repo/${DIR}/data \
- && chown -R node:node /repo/${DIR}
+# apps/collector-api/data existe em TODAS as imagens, com dono node: o volume `collector-fraudes` é montado pelo
+# coletor (escrita) e pela api do RH (só leitura). Se a api o criar vazio primeiro, ele nasce com o mesmo dono.
+RUN mkdir -p /repo/${DIR}/data /repo/apps/collector-api/data \
+ && chown -R node:node /repo/${DIR} /repo/apps/collector-api/data
 USER node
 WORKDIR /repo/${DIR}
 ENV NODE_ENV=production

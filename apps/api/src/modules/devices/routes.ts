@@ -16,6 +16,8 @@ import {
   deviceResponse,
   deviceWithKeyResponse,
   listDevicesQuery,
+  livenessSuggestionResponse,
+  livenessThresholdBody,
   thresholdsBody,
   updateDeviceBody,
 } from './schemas';
@@ -103,5 +105,20 @@ export const deviceRoutes: FastifyPluginAsyncZod<PortalDeps> = async (app, deps)
     '/devices/:id/calibration/copy',
     { preHandler: [staff], schema: { tags, summary: 'Copia a calibração de outro aparelho do mesmo estabelecimento', params: idParams, body: copyCalibrationBody, response: { 200: calibrationSettingsResponse } } },
     async (req) => ({ data: await service.copyCalibration(req.ctx!, req.params.id, req.body) }),
+  );
+  app.get(
+    '/devices/:id/calibration/suggestion',
+    { preHandler: [staff], schema: { tags, summary: 'Sugestão de limiar de vivacidade a partir dos pareceres sobre as tentativas reprovadas', params: idParams, response: { 200: livenessSuggestionResponse } } },
+    async (req) => ({ data: await service.livenessSuggestion(req.ctx!, req.params.id) }),
+  );
+  app.post(
+    '/devices/:id/calibration/suggestion/apply',
+    { preHandler: [staff], schema: { tags, summary: 'Aplica a sugestão (409 se ela mudou ou há calibração em andamento)', params: idParams, body: livenessThresholdBody, response: { 200: calibrationSettingsResponse } } },
+    async (req) => ({ data: await service.applyLivenessSuggestion(req.ctx!, req.params.id, req.body.livenessThreshold) }),
+  );
+  app.put(
+    '/devices/:id/calibration/liveness-threshold',
+    { preHandler: [staff], schema: { tags, summary: 'Ajuste manual do limiar de vivacidade (o recomendado é calibrar com pessoas)', params: idParams, body: livenessThresholdBody, response: { 200: calibrationSettingsResponse } } },
+    async (req) => ({ data: await service.setLivenessThreshold(req.ctx!, req.params.id, req.body.livenessThreshold) }),
   );
 };

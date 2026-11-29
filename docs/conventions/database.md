@@ -211,6 +211,8 @@ Termos da análise de atestado (`analises_atestado`, G6): `provedor` → `provid
 
 Termos do super_admin (`contas` e `tentativas_login`): `motivo_suspensao` → `suspensionReason`, `suspensa_em` → `suspendedAt`, `suspensa_por_id` → `suspendedById`, `atualizado_em` → `updatedAt`, `tentativas_login` → `loginAttempts`, `etapa` → `step`, `email_hash` → `emailHash` (nunca sai na API), `eh_sucesso` → `isSuccess`. Em `tentativas_login`, `motivo` → `failureReason` (não é o motivo de quem pede).
 
+Termos das tentativas reprovadas (`tentativas_reprovadas` → `rejectedAttempts`): `sequencia_aparelho` → `deviceSequence`, `capturada_em` → `capturedAt`, `recebida_em` → `receivedAt`, `nota_vivacidade` → `livenessScore`, `limiar_vivacidade` → `livenessThreshold`, `foto_chave` → `photoKey`, `foto_sha256` → `photoSha256` (os dois nunca saem na API), `foto_mime` → `photoMime`, `foto_tamanho_bytes` → `photoSizeBytes`, `foto_apagada_em` → `photoDeletedAt`, `decidida_por_id` → `decidedById`, `decidida_em` → `decidedAt`, `nota_decisao` → `decisionNote`. `status` grava `pendente`, `fraude_confirmada` ou `alarme_falso`.
+
 Termos do convite (`convites_usuario`): `nome` → `name`, `papel` → `role`, `cpf_hash` → `cpfHash`, `token_hash` → `tokenHash` (os dois nunca saem na API), `tentativas` → `attempts`, `expira_em` → `expiresAt`, `aceito_em` → `acceptedAt`, `usuario_id` → `userId`, `criado_por_id` → `createdById`. `status` grava `pendente`, `aceito` ou `revogado`; `expirado` é derivado de `expira_em`.
 
 ### 12.2 Glossário de tabelas

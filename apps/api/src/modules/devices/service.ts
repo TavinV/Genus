@@ -4,17 +4,18 @@
  * criar/regenerar; banco, log e auditoria guardam no máximo o prefixo (e nem ele na auditoria).
  */
 import type { Clock } from '@genus/shared';
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { ArpPunchReader } from '../../arp/punch-reader';
 import type { Database } from '../../db/client';
 import type { Executor } from '../../db/executor';
-import { biometricConsents, calibrationSessions, devices, deviceEvents, establishments } from '../../db/schema';
+import { biometricConsents, calibrationSessions, devices, deviceEvents, establishments, rejectedAttempts } from '../../db/schema';
 import { establishmentInScope, notFound, tenantOf } from '../../http/access';
 import { HttpError } from '../../plugins/error-handler';
 import type { RequestContext } from '../../plugins/request-context';
 import { recordAudit, type AuditAction } from '../audit/audit';
 import { generateDeviceKey } from './key';
+import { suggestLivenessThreshold, type LivenessSuggestion, type Verdict } from './rules/liveness-suggestion';
 import type {
   CalibrationSessionDto,
   CalibrationSettingsDto,
@@ -35,6 +36,8 @@ export const ONLINE_WINDOW_MS = 2 * 60_000;
 /** [A CONFIRMAR] calibração com mais de 180 dias vira `desatualizado` (o contrato não define o prazo). */
 export const CALIBRATION_STALE_DAYS = 180;
 const ACTIVITY_LIMIT = 50;
+/** Os limiares vêm de colunas REAL: comparação com folga. */
+const SAME_THRESHOLD = 0.000001;
 
 export interface DeviceServiceDeps {
   db: Database;
@@ -235,6 +238,13 @@ export class DeviceService {
     if ((await this.d.arp.devicesWithPunches(tenantId, [id])).has(id)) {
       throw new HttpError(409, 'APARELHO_COM_BATIDAS', 'Este aparelho já registrou batidas e não pode ser excluído. Desative-o');
     }
+    const [attempts] = await this.d.db
+      .select({ n: count() })
+      .from(rejectedAttempts)
+      .where(and(eq(rejectedAttempts.tenantId, tenantId), eq(rejectedAttempts.deviceId, id)));
+    if (attempts!.n > 0) {
+      throw new HttpError(409, 'APARELHO_COM_TENTATIVAS', 'Este aparelho tem tentativas reprovadas registradas e não pode ser excluído. Desative-o');
+    }
     await this.d.db.transaction(async (tx) => {
       // referências que não são do aparelho: o termo de consentimento fica, sem o vínculo; a calibração copiada fica, sem a origem
       await tx
@@ -400,6 +410,85 @@ export class DeviceService {
         after: { recognitionThreshold: source.recognitionThreshold, livenessThreshold: source.livenessThreshold, sourceDeviceId: source.id },
       });
       return this.settings(tx, updated!);
+    });
+  }
+
+  // ---- limiar de vivacidade (docs/SPEC-tentativas-reprovadas.md §7) --------------------------
+
+  /** Só pareceres recebidos depois da última calibração: a mesma evidência não baixa o limiar duas vezes. */
+  private async suggestionFor(ex: Executor, device: DeviceRow): Promise<LivenessSuggestion> {
+    const rows = await ex
+      .select({ status: rejectedAttempts.status, score: rejectedAttempts.livenessScore, threshold: rejectedAttempts.livenessThreshold })
+      .from(rejectedAttempts)
+      .where(
+        and(
+          eq(rejectedAttempts.tenantId, device.tenantId),
+          eq(rejectedAttempts.deviceId, device.id),
+          inArray(rejectedAttempts.status, ['fraude_confirmada', 'alarme_falso']),
+          device.calibratedAt ? gt(rejectedAttempts.receivedAt, device.calibratedAt) : undefined,
+        ),
+      );
+    return suggestLivenessThreshold(
+      rows.map((r) => ({ verdict: r.status as Verdict, score: r.score, threshold: r.threshold })),
+      device.livenessThreshold ?? this.d.engineDefaults.livenessThreshold,
+    );
+  }
+
+  async livenessSuggestion(ctx: RequestContext, id: number): Promise<LivenessSuggestion> {
+    return this.suggestionFor(this.d.db, await this.load(this.d.db, ctx, id));
+  }
+
+  /** Grava só a vivacidade. Uma sessão de calibração em aberto sobrescreveria o valor ao ser aplicada. */
+  private async writeLivenessThreshold(ex: Executor, device: DeviceRow, value: number): Promise<DeviceRow> {
+    const [updated] = await ex
+      .update(devices)
+      .set({ livenessThreshold: value, calibratedAt: this.d.clock.now(), calibrationSourceId: null })
+      .where(and(eq(devices.tenantId, device.tenantId), eq(devices.id, device.id)))
+      .returning();
+    return updated!;
+  }
+
+  private async refuseOpenSession(ex: Executor, device: DeviceRow): Promise<void> {
+    const [open] = await this.lockSession(ex, device.tenantId, device.id);
+    if (open) throw new HttpError(409, 'CALIBRACAO_EM_ANDAMENTO', 'Há uma calibração em andamento neste aparelho. Aplique ou descarte antes de mudar o limiar');
+  }
+
+  async applyLivenessSuggestion(ctx: RequestContext, id: number, value: number): Promise<CalibrationSettingsDto> {
+    return this.d.db.transaction(async (tx) => {
+      const device = await this.load(tx, ctx, id, true);
+      await this.refuseOpenSession(tx, device);
+      const suggestion = await this.suggestionFor(tx, device);
+      const suggested = suggestion.suggestedThreshold;
+      if (suggested === null || Math.abs(suggested - value) > SAME_THRESHOLD) {
+        throw new HttpError(409, 'SUGESTAO_DESATUALIZADA', 'A sugestão mudou. Atualize a tela e confira o novo valor');
+      }
+      const updated = await this.writeLivenessThreshold(tx, device, suggested);
+      await this.event(tx, device.tenantId, id, 'calibracao', 'Sugestão de limiar de vivacidade aplicada');
+      await this.audit(tx, ctx, id, 'alteracao', 'device.liveness_suggestion_applied', {
+        before: { livenessThreshold: device.livenessThreshold },
+        after: {
+          livenessThreshold: suggested,
+          falseAlarms: suggestion.falseAlarms,
+          confirmedFrauds: suggestion.confirmedFrauds,
+          ignoredWithoutThreshold: suggestion.ignoredWithoutThreshold,
+        },
+      });
+      return this.settings(tx, updated);
+    });
+  }
+
+  /** Ajuste manual: permitido, mas o recomendado é calibrar com pessoas (o portal avisa antes). */
+  async setLivenessThreshold(ctx: RequestContext, id: number, value: number): Promise<CalibrationSettingsDto> {
+    return this.d.db.transaction(async (tx) => {
+      const device = await this.load(tx, ctx, id, true);
+      await this.refuseOpenSession(tx, device);
+      const updated = await this.writeLivenessThreshold(tx, device, value);
+      await this.event(tx, device.tenantId, id, 'calibracao', 'Limiar de vivacidade ajustado manualmente');
+      await this.audit(tx, ctx, id, 'alteracao', 'device.liveness_threshold_set_manually', {
+        before: { livenessThreshold: device.livenessThreshold },
+        after: { livenessThreshold: value },
+      });
+      return this.settings(tx, updated);
     });
   }
 }

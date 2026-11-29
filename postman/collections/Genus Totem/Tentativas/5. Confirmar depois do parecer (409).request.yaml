@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{portalUrl}}/portal/rejected-attempts/{{attemptId}}/confirm"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (!pm.collectionVariables.get('attemptId')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status 409', () => pm.response.to.have.status(409));
+      pm.test('Código', () => pm.expect(pm.response.json().code).to.eql('TENTATIVA_JA_ANALISADA'));
+    language: text/javascript
+order: 5000

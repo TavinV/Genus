@@ -107,6 +107,52 @@ describe('competência', () => {
   });
 });
 
+describe('fechamento e dias não encerrados', () => {
+  const close = (s: Scenario, id: number) => h.call(s.rh.cookie, 'POST', `/portal/closings/${id}/close`, {});
+  const dayRows = (s: Scenario) =>
+    h.client.query<{ dia: string; minutos_falta: number; calculado_em: Date }>(
+      "SELECT to_char(data, 'YYYY-MM-DD') AS dia, minutos_falta, calculado_em FROM rh.apuracoes_dia WHERE colaborador_id = $1 ORDER BY data",
+      [s.emp.id],
+    );
+
+  it('competência em andamento → 409 COMPETENCIA_EM_ANDAMENTO, sem calcular nem fechar', async () => {
+    const s = await scenario();
+    const res = await h.call(s.rh.cookie, 'POST', '/portal/closings', { establishmentId: s.org.establishmentId, referenceMonth: '2026-11' });
+    const id = res.json().data.id as number;
+    const blocked = await close(s, id);
+    expect(blocked.statusCode).toBe(409);
+    expect(blocked.json().code).toBe('COMPETENCIA_EM_ANDAMENTO');
+    expect((await dayRows(s)).rows.map((r) => r.dia)).toEqual(['2026-10-05']);
+    expect((await h.one<{ status: string }>('SELECT status FROM rh.fechamentos WHERE id = $1', [id])).status).toBe('aberto');
+  });
+
+  it('apura antes de fechar o dia sem cálculo e o calculado antes de encerrar; falta aparece', async () => {
+    const s = await scenario();
+    const id = await openOctober(s);
+    // 05/10 como se tivesse sido calculado no meio do próprio dia (aberto)
+    await h.client.query("UPDATE rh.apuracoes_dia SET calculado_em = '2026-10-05T13:00:00Z' WHERE colaborador_id = $1", [s.emp.id]);
+
+    expect((await close(s, id)).statusCode).toBe(200);
+
+    const { rows } = await dayRows(s);
+    expect(rows).toHaveLength(31);
+    expect(rows.every((r) => r.calculado_em.toISOString() === '2026-11-23T12:00:00.000Z')).toBe(true);
+    expect(rows.find((r) => r.dia === '2026-10-06')?.minutos_falta).toBe(480);
+    const audit = await h.one<{ dias: number }>(
+      "SELECT (dados_depois->>'calculatedDays')::int AS dias FROM rh.auditorias WHERE entidade = 'fechamentos' AND entidade_id = $1 AND acao = 'fechamento'",
+      [id],
+    );
+    expect(audit.dias).toBe(31);
+  });
+
+  it('recusado por inconsistência: os dias calculados ficam gravados para o rh conferir', async () => {
+    const s = await scenario(['07:00', '11:00', '12:00']);
+    const id = await openOctober(s);
+    expect((await close(s, id)).json().code).toBe('FECHAMENTO_COM_PENDENCIAS');
+    expect((await dayRows(s)).rows).toHaveLength(31);
+  });
+});
+
 describe('espelho, ciência e reabertura', () => {
   it('emite após fechar; rh vê CPF completo, contador mascarado; colaborador dá ciência uma vez; reabrir apaga a ciência e audita', async () => {
     const s = await scenario();
@@ -119,7 +165,8 @@ describe('espelho, ciência e reabertura', () => {
 
     const rhView = (await h.call(s.rh.cookie, 'GET', `/portal/closings/${id}/mirrors/${s.emp.id}`)).json().data;
     expect(rhView.employee.cpf).toBe(s.emp.cpf);
-    expect(rhView.days).toHaveLength(1);
+    // o fechamento apurou o mês inteiro, não só o dia recalculado à mão
+    expect(rhView.days).toHaveLength(31);
     expect(rhView.totals.workedMinutes).toBe(480);
     expect(rhView.pdfUrl).toBeNull();
     const contador = (await h.loginAs(s.org, 'contador')).cookie;

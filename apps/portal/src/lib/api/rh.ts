@@ -18,6 +18,7 @@ import { lookupApi } from './endpoints/lookup';
 import { orgApi } from './endpoints/org';
 import { organizationApi } from './endpoints/organization';
 import { overviewApi } from './endpoints/overview';
+import { rejectedAttemptsApi } from './endpoints/rejected-attempts';
 import { schedulesApi } from './endpoints/schedules';
 import { superAdminApi } from './endpoints/super-admin';
 import { timeBankApi } from './endpoints/time-bank';
@@ -35,6 +36,7 @@ import { mockAuthApi, mockOrgApi, mockOverviewApi } from './mocks/index';
 import { mockInvitesApi } from './mocks/invites';
 import { mockLookupApi } from './mocks/lookup';
 import { mockOrganizationApi } from './mocks/organization';
+import { mockRejectedAttemptsApi } from './mocks/rejected-attempts';
 import { useMocks } from './mocks/runtime';
 import { mockSchedulesApi } from './mocks/schedules';
 import { mockSuperAdminApi } from './mocks/super-admin';
@@ -58,6 +60,7 @@ export function createRealApi(c: ApiClient = createApiClient()) {
     timeBank: timeBankApi(c),
     employeePortal: employeePortalApi(c),
     devices: devicesApi(c),
+    rejectedAttempts: rejectedAttemptsApi(c),
     admin: adminApi(c),
     superAdmin: superAdminApi(c),
     organization: organizationApi(c),
@@ -84,6 +87,7 @@ export function createMockApi(): RhApi {
     timeBank: mockTimeBankApi,
     employeePortal: mockEmployeePortalApi,
     devices: mockDevicesApi,
+    rejectedAttempts: mockRejectedAttemptsApi,
     admin: mockAdminApi,
     superAdmin: mockSuperAdminApi,
     organization: mockOrganizationApi,

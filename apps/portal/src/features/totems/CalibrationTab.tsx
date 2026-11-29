@@ -27,6 +27,7 @@ import { useApiQuery } from '@/lib/query/hooks';
 import { CalibrationChart } from './calibration/CalibrationChart';
 import { COPY } from './copy';
 import { useApplyCalibration, useCopyCalibration, useDiscardCalibration, usePageVisible, useResetCalibration, useStartCalibration } from './hooks';
+import { LivenessThresholdCard } from './LivenessThresholdCard';
 import { OpenTotemLink } from './OpenTotemLink';
 
 const C = COPY.calibration;
@@ -159,6 +160,14 @@ export function CalibrationTab({ device }: { device: Device }) {
           )}
         </QueryView>
       </Card>
+
+      {settings.data && (
+        <LivenessThresholdCard
+          deviceId={id}
+          current={settings.data.effectiveLivenessThreshold}
+          sessionOpen={session.data?.status === 'aguardando' || session.data?.status === 'calculada'}
+        />
+      )}
 
       <Card as="section" className="flex flex-col gap-3 p-5">
         <h2 className="m-0 text-base font-bold">{C.copyTitle}</h2>

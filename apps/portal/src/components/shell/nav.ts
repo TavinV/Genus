@@ -1,6 +1,6 @@
 /** Menu do painel de RH (ordem do design + Totens). Cada item some se o papel não tem `nav.*`. */
 import {
-  CalendarCheck, ChartBar, DeviceTabletCamera, FirstAidKit, GearSix, HourglassMedium, LockSimple, PencilSimpleLine, SquaresFour, SunHorizon, UserPlus, Users,
+  CalendarCheck, ChartBar, DeviceTabletCamera, FirstAidKit, GearSix, HourglassMedium, LockSimple, PencilSimpleLine, ShieldWarning, SquaresFour, SunHorizon, UserPlus, Users,
   type Icon,
 } from '@phosphor-icons/react';
 import type { Action } from '@/lib/auth/permissions';
@@ -13,7 +13,7 @@ export interface NavItem {
   /** Outras rotas que acendem este item (ex.: /rh/escalas acende "Escala e apuração"). */
   also?: string[];
   /** Item com ponto de pendência (a contagem vem da api, só leitura). */
-  attention?: 'certificates' | 'adjustments';
+  attention?: 'certificates' | 'adjustments' | 'rejectedAttempts';
 }
 
 export const RH_NAV: NavItem[] = [
@@ -27,6 +27,7 @@ export const RH_NAV: NavItem[] = [
   { href: '/rh/fechamento', label: 'Fechamento', icon: LockSimple, action: 'nav.closings' },
   { href: '/rh/relatorios', label: 'Relatórios', icon: ChartBar, action: 'nav.reports' },
   { href: '/rh/totens', label: 'Totens', icon: DeviceTabletCamera, action: 'nav.devices' },
+  { href: '/rh/tentativas', label: 'Tentativas reprovadas', icon: ShieldWarning, action: 'nav.rejectedAttempts', attention: 'rejectedAttempts' },
   { href: '/rh/usuarios', label: 'Usuários', icon: UserPlus, action: 'nav.users' },
   { href: '/rh/configuracoes', label: 'Configurações', icon: GearSix, action: 'nav.settings' },
 ];
