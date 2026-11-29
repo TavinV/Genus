@@ -415,6 +415,12 @@ O quadro marca o módulo como "MVP / Fase 2" sem dividir. **Decidido em 18/11/20
 - **Batida offline tardia em período fechado** não altera nada; gera `timesheet.late_punch_detected` (alerta ao RH).
 - **AEJ:** o `signer` gera e assina (CAdES `.p7s`). O leiaute vigente precisa ser conferido no gov.br **[A CONFIRMAR]** (`02` §10, item 3).
 
+**Implementado (26/11/2026), `POST /portal/closings/:id/close`:**
+- Competência que ainda não terminou no fuso do estabelecimento, inclusive a jornada que vira a meia-noite do último dia, responde 409 `COMPETENCIA_EM_ANDAMENTO` **[A CONFIRMAR]**.
+- Dia encerrado de colaborador com escala sem apuração feita depois do encerramento é calculado **antes** de fechar (um colaborador por transação), para falta e banco de horas entrarem. O cálculo permanece mesmo se o fechamento for recusado por pendência. A auditoria do fechamento registra `calculatedDays`.
+- Colaborador sem escala não é apurado e não trava o fechamento **[A CONFIRMAR]**.
+- Diferente do planejado acima: inconsistência aberta ou ajuste pendente **recusa** o fechamento (não há "fechar mesmo assim"), e a meta de desempenho (RNF08) não foi medida quando há muitos dias a calcular.
+
 ### G11 · Painel do dia e indicadores (MVP)
 
 **Sem tabela nova.** Só leitura, com escopo (gestor: equipe; RH: empresa).

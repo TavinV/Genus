@@ -14,18 +14,18 @@
  * tentar de novo. Log só com ids: nunca CPF nem nome.
  */
 import type { Clock, Logger } from '@genus/shared';
-import { and, asc, between, eq, gte, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
 import type { ArpPunchKey, ArpPunchLookup, ArpPunchReader } from '../../arp/punch-reader';
 import type { Database } from '../../db/client';
-import { dailyTimesheets, employees, employeeSchedules, tenants } from '../../db/schema';
-import { findEmployeeByCpf, type EmployeeRecord } from '../employees/lookup';
+import { employees, employeeSchedules, tenants } from '../../db/schema';
+import { findEmployeeByCpf } from '../employees/lookup';
 import { addDays, type CivilDate } from '../rules-common/rules/civil-time';
 import { timezoneForUf, toCivilDate } from '../rules-common/rules/timezone';
 import type { DayPostingHook } from '../time-bank/posting-hook';
 import { describeError } from './describe-error';
 import { isEmployedOn, listEmployeeRecords } from './employee-records';
-import { dayEndsAt, loadScheduleResolver } from './schedule-window';
 import { TimesheetService } from './service';
+import { findUncalculatedDays } from './uncalculated-days';
 
 /** Quantos dias para trás o `close-days` confere. */
 export const CLOSE_DAYS_LOOKBACK = 3;
@@ -50,6 +50,12 @@ export class CloseDaysError extends Error {
     super(`close-days: ${failed} dia(s) não puderam ser calculados`);
   }
 }
+
+/** Os dias antes de hoje (no fuso do estabelecimento) que o `close-days` confere, do mais antigo ao mais novo. */
+const lastDays = (now: Date) => (tz: string): CivilDate[] => {
+  const today = toCivilDate(now, tz);
+  return Array.from({ length: CLOSE_DAYS_LOOKBACK }, (_, i) => addDays(today, i - CLOSE_DAYS_LOOKBACK));
+};
 
 export class AutoRecalculationService {
   private readonly timesheets: TimesheetService;
@@ -120,7 +126,8 @@ export class AutoRecalculationService {
     let failed = 0;
     for (let i = 0; i < candidates.length; i += EMPLOYEE_BATCH) {
       const batch = candidates.slice(i, i + EMPLOYEE_BATCH);
-      for (const { emp, date } of await this.pendingDays(tenantId, batch, from, utcToday, now)) {
+      const pending = await findUncalculatedDays(this.d.db, tenantId, { employees: batch, from, to: utcToday, datesFor: lastDays(now), now });
+      for (const { emp, date } of pending.filter((day) => day.hasEnded)) {
         try {
           const outcome = await this.timesheets.recalculateDay(emp, date);
           if (outcome === 'recalculado') result.recalculated += 1;
@@ -135,33 +142,5 @@ export class AutoRecalculationService {
       }
     }
     return failed;
-  }
-
-  /** Dias encerrados, com escala, sem apuração feita depois do encerramento. */
-  private async pendingDays(tenantId: number, batch: EmployeeRecord[], from: CivilDate, to: CivilDate, now: Date) {
-    const ids = batch.map((e) => e.id);
-    const resolve = await loadScheduleResolver(this.d.db, tenantId, ids, from, to);
-    const calculated = await this.d.db
-      .select({ employeeId: dailyTimesheets.employeeId, date: dailyTimesheets.date, calculatedAt: dailyTimesheets.calculatedAt })
-      .from(dailyTimesheets)
-      .where(and(eq(dailyTimesheets.tenantId, tenantId), inArray(dailyTimesheets.employeeId, ids), between(dailyTimesheets.date, from, to)));
-    const calculatedAt = new Map(calculated.map((r) => [`${r.employeeId}:${r.date}`, r.calculatedAt.getTime()]));
-
-    const pending: { emp: EmployeeRecord; date: CivilDate }[] = [];
-    for (const emp of batch) {
-      const tz = timezoneForUf(emp.uf);
-      const today = toCivilDate(now, tz);
-      for (let back = CLOSE_DAYS_LOOKBACK; back >= 1; back -= 1) {
-        const date = addDays(today, -back);
-        const schedule = resolve(emp.id, date);
-        if (!schedule || !isEmployedOn(emp, date)) continue;
-        const endsAt = dayEndsAt(date, schedule, tz).getTime();
-        if (now.getTime() < endsAt) continue;
-        const done = calculatedAt.get(`${emp.id}:${date}`);
-        if (done !== undefined && done >= endsAt) continue;
-        pending.push({ emp, date });
-      }
-    }
-    return pending;
   }
 }

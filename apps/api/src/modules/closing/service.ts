@@ -2,8 +2,13 @@
  * Fechamento da competência e espelho de ponto (G10, RF46 a RF49).
  *
  * - Fechar trava a apuração e os ajustes do período (trigger
- *   fn_bloqueia_periodo_fechado). Antes, a api recusa se houver inconsistência
- *   aberta ou ajuste pendente no período: 409 FECHAMENTO_COM_PENDENCIAS [A CONFIRMAR].
+ *   fn_bloqueia_periodo_fechado). Antes, nesta ordem:
+ *   1. a competência precisa ter terminado, inclusive a jornada que vira a
+ *      meia-noite do último dia: 409 COMPETENCIA_EM_ANDAMENTO [A CONFIRMAR];
+ *   2. os dias encerrados ainda sem apuração são calculados (falta e banco de
+ *      horas entram antes da trava), mesmo que o fechamento seja recusado depois;
+ *   3. recusa se houver inconsistência aberta ou ajuste pendente no período:
+ *      409 FECHAMENTO_COM_PENDENCIAS [A CONFIRMAR].
  * - Reabrir exige motivo (CHECK fech_reabertura_coerente), vai para a auditoria
  *   e apaga a ciência dos espelhos: o colaborador precisa dar ciência de novo (04 G10).
  * - O espelho é montado na leitura a partir da apuração gravada; a linha em
@@ -21,9 +26,12 @@ import { HttpError } from '../../plugins/error-handler';
 import type { RequestContext } from '../../plugins/request-context';
 import { recordAudit } from '../audit/audit';
 import { findEmployeeInScope } from '../employees/lookup';
-import { addDays, addMonths } from '../rules-common/rules/civil-time';
+import { addDays, addMonths, diffDays, type CivilDate } from '../rules-common/rules/civil-time';
+import { timezoneForUf, toCivilDate } from '../rules-common/rules/timezone';
 import type { DayPostingHook } from '../time-bank/posting-hook';
+import { listEmployeeRecords } from '../timesheets/employee-records';
 import { TimesheetService } from '../timesheets/service';
+import { findUncalculatedDays, type UncalculatedDay } from '../timesheets/uncalculated-days';
 import type { closingDto, createClosingBody, mirrorDto } from './schemas';
 
 const BLOCKING_ISSUES = ['batidas_impares', 'marcacao_duplicada'];
@@ -42,6 +50,21 @@ const toDto = (r: ClosingRow): ClosingDto => ({
   reopenedAt: r.reopenedAt?.toISOString() ?? null,
   reopenReason: r.reopenReason,
 });
+
+const stillRunning = () => new HttpError(409, 'COMPETENCIA_EM_ANDAMENTO', 'A competência ainda não terminou: feche depois que o último dia encerrar');
+
+/** Dias de cada colaborador em blocos contínuos, para apurar cada bloco de uma vez. */
+function runsByEmployee(days: readonly UncalculatedDay[]) {
+  const out = new Map<number, { emp: UncalculatedDay['emp']; runs: { from: CivilDate; to: CivilDate }[] }>();
+  for (const { emp, date } of days) {
+    const entry = out.get(emp.id) ?? { emp, runs: [] };
+    const last = entry.runs.at(-1);
+    if (last && addDays(last.to, 1) === date) last.to = date;
+    else entry.runs.push({ from: date, to: date });
+    out.set(emp.id, entry);
+  }
+  return [...out.values()];
+}
 
 export interface ClosingServiceDeps {
   /** Repassado à apuração: o recálculo lança no banco de horas. */
@@ -127,11 +150,44 @@ export class ClosingService {
     return { issues: issues?.n ?? 0, adjustments: adjustments?.n ?? 0 };
   }
 
+  /**
+   * Exige a competência encerrada e apura os dias que ficaram para trás (o `close-days` só olha os
+   * últimos), um colaborador por transação. Devolve quantos dias foram calculados.
+   */
+  private async calculateMissingDays(c: ClosingRow): Promise<number> {
+    const now = this.d.clock.now();
+    const [est] = await this.d.db
+      .select({ uf: establishments.uf })
+      .from(establishments)
+      .where(and(eq(establishments.tenantId, c.tenantId), eq(establishments.id, c.establishmentId)));
+    if (toCivilDate(now, timezoneForUf(est!.uf)) <= c.endDate) throw stillRunning();
+
+    const people = await listEmployeeRecords(this.d.db, [
+      eq(employees.tenantId, c.tenantId),
+      eq(employees.establishmentId, c.establishmentId),
+      lte(employees.admissionDate, c.endDate),
+      or(isNull(employees.terminationDate), gte(employees.terminationDate, c.startDate))!,
+    ]);
+    const dates = Array.from({ length: diffDays(c.startDate, c.endDate) + 1 }, (_, i) => addDays(c.startDate, i));
+    const missing = await findUncalculatedDays(this.d.db, c.tenantId, { employees: people, from: c.startDate, to: c.endDate, datesFor: () => dates, now });
+    if (missing.some((day) => !day.hasEnded)) throw stillRunning();
+
+    for (const { emp, runs } of runsByEmployee(missing)) {
+      await this.d.db.transaction(async (tx) => {
+        for (const run of runs) await this.timesheets.recalculateIn(tx, emp, run.from, run.to);
+      });
+    }
+    return missing.length;
+  }
+
   async close(ctx: RequestContext, id: number): Promise<ClosingDto> {
     const current = await this.load(ctx, id);
+    const alreadyClosed = () => new HttpError(409, 'STATUS_INVALIDO', 'A competência já está fechada');
+    if (current.status === 'fechado') throw alreadyClosed();
+    const calculatedDays = await this.calculateMissingDays(current);
     const row = await this.d.db.transaction(async (tx) => {
       const [locked] = await tx.select().from(closingPeriods).where(and(eq(closingPeriods.tenantId, current.tenantId), eq(closingPeriods.id, id))).for('update');
-      if (locked!.status === 'fechado') throw new HttpError(409, 'STATUS_INVALIDO', 'A competência já está fechada');
+      if (locked!.status === 'fechado') throw alreadyClosed();
       const pending = await this.pendingCount(tx, locked!);
       if (pending.issues + pending.adjustments > 0) {
         throw new HttpError(409, 'FECHAMENTO_COM_PENDENCIAS', 'Há inconsistências abertas ou ajustes pendentes no período', [
@@ -151,7 +207,7 @@ export class ClosingService {
         entityId: id,
         action: 'fechamento',
         before: { status: locked!.status },
-        after: { status: 'fechado' },
+        after: { status: 'fechado', calculatedDays },
       });
       return after!;
     });
