@@ -11,7 +11,7 @@
  */
 import type { Clock } from '@genus/shared';
 import { and, eq, gt } from 'drizzle-orm';
-import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Database } from '../db/client';
 import { sessions, tenants, userEstablishments, users } from '../db/schema';
@@ -57,7 +57,11 @@ export interface RequestContextOptions {
   clock: Clock;
 }
 
-async function resolveSession(req: FastifyRequest, o: RequestContextOptions): Promise<{ userId: number; sessionId: number; via: RequestContext['via'] } | null> {
+async function resolveSession(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  o: RequestContextOptions,
+): Promise<{ userId: number; sessionId: number; via: RequestContext['via'] } | null> {
   const authorization = req.headers.authorization;
   if (authorization !== undefined) {
     const [scheme, token] = authorization.split(' ');
@@ -76,13 +80,17 @@ async function resolveSession(req: FastifyRequest, o: RequestContextOptions): Pr
     return alive ? { userId, sessionId, via: 'jwt' } : null;
   }
 
-  const found = await o.auth.api.getSession({ headers: fromNodeHeaders(req.headers), query: { disableRefresh: true } });
+  // O portal só chama rotas da api (nunca /auth/get-session): a renovação da sessão
+  // acontece aqui, e o cookie renovado precisa seguir na resposta.
+  const { headers, response: found } = await o.auth.api.getSession({ headers: fromNodeHeaders(req.headers), returnHeaders: true });
   if (!found) return null;
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) reply.header('set-cookie', cookies);
   return { userId: Number(found.user.id), sessionId: Number(found.session.id), via: 'cookie' };
 }
 
-async function buildContext(req: FastifyRequest, o: RequestContextOptions): Promise<RequestContext> {
-  const session = await resolveSession(req, o);
+async function buildContext(req: FastifyRequest, reply: FastifyReply, o: RequestContextOptions): Promise<RequestContext> {
+  const session = await resolveSession(req, reply, o);
   if (!session) throw unauthorized();
 
   const [user] = await o.db
@@ -132,8 +140,8 @@ async function buildContext(req: FastifyRequest, o: RequestContextOptions): Prom
 export function registerRequestContext(app: FastifyInstance, o: RequestContextOptions): void {
   app.decorateRequest('ctx', null);
 
-  const authenticate: preHandlerAsyncHookHandler = async function (req) {
-    req.ctx ??= await buildContext(req, o);
+  const authenticate: preHandlerAsyncHookHandler = async function (req, reply) {
+    req.ctx ??= await buildContext(req, reply, o);
   };
   app.decorate('authenticate', authenticate);
   app.decorate('authorize', (...roles: Role[]): preHandlerAsyncHookHandler => {
