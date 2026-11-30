@@ -1,7 +1,8 @@
 /**
  * Autenticação do portal de RH com Better Auth (02 §2, security-lgpd.md §4).
  *
- * - Sessão em cookie httpOnly (portal web). Revogável: sign-out ou usuário inativo.
+ * - Sessão em cookie httpOnly (portal web). Vence após 7 dias sem uso; cada uso a
+ *   renova (plugins/request-context.ts). Revogável: sign-out ou usuário inativo.
  * - JWT curto (15 min, EdDSA) em `GET /auth/token`, para clientes sem cookie
  *   (app, integrações). A chave pública sai em `GET /auth/jwks`.
  * - 2FA por TOTP (plugin twoFactor), ligado a `usuarios.mfa_ativo`. Obrigatório
@@ -27,6 +28,10 @@ export const CLIENT_IP_HEADER = 'x-genus-client-ip';
 export const AUTH_BASE_PATH = '/auth';
 export const SESSION_COOKIE_PREFIX = 'genus';
 export const MIN_PASSWORD_LENGTH = 8; // [A CONFIRMAR] política de senha
+/** Sessão do portal: vence após 7 dias sem uso. [A CONFIRMAR] */
+export const SESSION_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60;
+/** Com uso, o prazo (banco e cookie) volta a 7 dias, no máximo uma vez por dia. */
+export const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
 
 export interface AuthConfig {
   /** Segredo do Better Auth (≥ 32 caracteres): assina cookies, cifra segredo TOTP e chave privada do JWT. */
@@ -84,8 +89,8 @@ export function createAuth(db: Database, config: AuthConfig, logger: Logger) {
       maxPasswordLength: 128,
     },
     session: {
-      expiresIn: 8 * 60 * 60, // 8 h [A CONFIRMAR]
-      updateAge: 60 * 60, // renova a cada 1 h de uso
+      expiresIn: SESSION_EXPIRES_IN_SECONDS,
+      updateAge: SESSION_UPDATE_AGE_SECONDS,
     },
     rateLimit: {
       enabled: config.rateLimit ?? true,

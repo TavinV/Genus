@@ -294,6 +294,34 @@ describe('sessão e contexto (req.ctx)', () => {
     expect(res.json().data.establishmentScope).toEqual([org.establishmentId]);
   });
 
+  it('sessão dura 7 dias e o uso pela api renova o prazo e o cookie, no máximo uma vez por dia', async () => {
+    const app = await newApp();
+    const user = await createUser(await createOrg(), 'rh');
+    const signedIn = await signIn(app, user.email);
+    expect(String(signedIn.headers['set-cookie'])).toMatch(/Max-Age=604800/);
+    const cookie = cookiesOf(signedIn);
+    const daysLeft = async () =>
+      Number(
+        (await one<{ d: string }>('SELECT extract(epoch FROM expira_em - now()) / 86400 AS d FROM rh.sessoes WHERE usuario_id = $1', [user.id])).d,
+      );
+    expect(await daysLeft()).toBeCloseTo(7, 2);
+
+    // Recém-criada: nada a renovar.
+    expect((await me(app, { cookie })).headers['set-cookie']).toBeUndefined();
+
+    // Mais de um dia sem renovar (restam 5 dos 7).
+    await client.query("UPDATE rh.sessoes SET expira_em = now() + interval '5 days' WHERE usuario_id = $1", [user.id]);
+    const renewed = await me(app, { cookie });
+    expect(renewed.statusCode).toBe(200);
+    expect(String(renewed.headers['set-cookie'])).toMatch(/genus\.session_token=[^;]+;.*Max-Age=604800/);
+    expect(await daysLeft()).toBeCloseTo(7, 2);
+    expect((await me(app, { cookie })).headers['set-cookie']).toBeUndefined();
+
+    // Vencida: não renova.
+    await client.query("UPDATE rh.sessoes SET expira_em = now() - interval '1 minute' WHERE usuario_id = $1", [user.id]);
+    expect((await me(app, { cookie })).statusCode).toBe(401);
+  });
+
   it('sign-out invalida o cookie', async () => {
     const app = await newApp();
     const user = await createUser(await createOrg(), 'rh');
