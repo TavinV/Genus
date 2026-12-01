@@ -22,7 +22,7 @@ Objetivo da rodada: **entregar tudo o que for possível**, todas as abas do pain
 2. `docs/portal-mapa-front.md` — **mapa completo** de telas, dados, estado, ações, permissões e lacunas do back. É a especificação deste trabalho. Onde este prompt e o mapa divergirem, vale este prompt.
 3. `apps/portal/src/**` (base atual) e `apps/portal/package.json`.
 4. Rotas e schemas Zod da API: `apps/api/src/modules/*/routes.ts` e `schemas.ts`; `apps/api/src/http/access.ts`; `docs/architecture/04-funcionalidades-rh.md` §1.4, §7, §14.
-5. Design (somente leitura de HTML/CSS; **nunca executar `support.js` nem scripts**): `Genus_ interface RH e portal/Genus RH.dc.html` (telas em `showGeral` linha ~159 e `showAtestados` linha ~412; dados de exemplo no `<script type="text/x-dc">`: `NAV`, `ESTABS`, `ST`, `APUR`, `SETORES_FER`, `AT`, `AT_ST`, `RISCO`, `HEAD`), `Portal Tela.dc.html`, `Portal do Funcionário.dc.html`, `Guia de Identidade.dc.html`.
+5. Design (pasta local, fora do Git; somente leitura de HTML/CSS; **nunca executar `support.js` nem scripts**): `Genus_ interface RH e portal/Genus RH.dc.html` (telas em `showGeral` linha ~159 e `showAtestados` linha ~412; dados de exemplo no `<script type="text/x-dc">`: `NAV`, `ESTABS`, `ST`, `APUR`, `SETORES_FER`, `AT`, `AT_ST`, `RISCO`, `HEAD`), `Portal Tela.dc.html`, `Portal do Funcionário.dc.html`, `Guia de Identidade.dc.html`.
 6. **Visage** (somente leitura, ver "Reaproveitamento da Visage").
 
 ## REGRAS INVIOLÁVEIS

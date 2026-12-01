@@ -1,6 +1,6 @@
 # Mapa do front do portal (RH e funcionário)
 
-Levantamento de 24/11/2026 sobre `apps/portal`, `apps/api` e o design em `Genus_ interface RH e portal/`. Serve de base para o prompt do orquestrador. **Fontes:** rotas e schemas Zod de `apps/api/src/modules/*`, `docs/architecture/04-funcionalidades-rh.md`, os quatro `.dc.html` do design.
+Levantamento de 24/11/2026 sobre `apps/portal`, `apps/api` e o design em `Genus_ interface RH e portal/` (material local, fora do Git desde 01/12/2026). Serve de base para o prompt do orquestrador. **Fontes:** rotas e schemas Zod de `apps/api/src/modules/*`, `docs/architecture/04-funcionalidades-rh.md`, os quatro `.dc.html` do design.
 
 > **Estado em 24/11/2026:** todas as telas deste mapa foram entregues em `apps/portal` (seções 4.0 a 4.13 e 5), mais a aba **Totens** (`/rh/totens`). O que depende de endpoint inexistente roda em mock (`NEXT_PUBLIC_USE_MOCKS=true`) e está em `docs/portal-endpoints-pendentes.md`. Relatórios e Configurações são prévias (gerar/salvar desabilitados). Telas `[SEM DESIGN]`: login, colaboradores (lista), escalas, ajustes, banco de horas, fechamento, relatórios, configurações, totens. Pendências de verificação: §7.
 
@@ -180,7 +180,7 @@ Estados comuns: carregando (skeleton), 403, erro de conexão (banner, dado antig
 3. Login real com `NEXT_PUBLIC_USE_MOCKS=false` e usuário criado por `pnpm rh:create-user`.
 4. Contraste 4,5:1 medido com ferramenta (só estimado).
 5. Playwright (não instalado) com capturas em desktop e 360 px.
-6. Decisão do Gomes sobre a pasta `Genus_ interface RH e portal/` (ficar no repositório ou sair com `git rm -r --cached` + `.gitignore`).
+6. ~~Decisão sobre a pasta `Genus_ interface RH e portal/`.~~ **Resolvido em 01/12/2026:** saiu do repositório (`git rm -r --cached` + `.gitignore`).
 
 ## 8. Divergências e decisões em aberto
 

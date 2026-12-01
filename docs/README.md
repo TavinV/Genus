@@ -18,6 +18,20 @@
 | 12 | [`SPEC-primeira-entrega.md`](SPEC-primeira-entrega.md) | Decisões da primeira entrega da api do coletor (fonte da verdade desta entrega) |
 | 13 | [`conventions/api-testing.md`](conventions/api-testing.md) | Coleção Postman da API: como importar, rodar com Newman e a regra de todo endpoint novo |
 
+## Documentos por assunto
+
+| Documento | Para que serve |
+|---|---|
+| [`SPEC-nsr-fila.md`](SPEC-nsr-fila.md) | NSR, hash encadeado, filas e resgate |
+| [`fila-batidas.md`](fila-batidas.md) | A fila das batidas |
+| [`totem-contrato.md`](totem-contrato.md) | Totem web, calibração e busca por texto |
+| [`SPEC-tentativas-reprovadas.md`](SPEC-tentativas-reprovadas.md) | Revisão das tentativas reprovadas na prova de vida |
+| [`portal-arquitetura-front.md`](portal-arquitetura-front.md) | Arquitetura e regras do código do portal |
+| [`portal-mapa-front.md`](portal-mapa-front.md) | Telas, dados e permissões do portal (levantamento de 24/11/2026) |
+| [`portal-endpoints-pendentes.md`](portal-endpoints-pendentes.md) | Contratos propostos pelo front para o back |
+| [`portal-pendencias-back-priorizadas.md`](portal-pendencias-back-priorizadas.md) | Pendências do back em ordem de prioridade |
+| [`prompts/`](prompts/) | Contratos e roteiros de orquestração (super admin, apuração) |
+
 ## Os documentos 01, 02 e 03
 
 Vieram do projeto anterior (`REP-P`) **sem alteração** e continuam descrevendo a arquitetura vigente. Duas observações:

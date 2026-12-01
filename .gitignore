@@ -66,3 +66,6 @@ apps/api/data/
 
 # Relatórios da comparação de modelos de IA (atestados): gerados localmente
 apps/api/reports/
+
+# Material de design (telas e guia de identidade): fica só na máquina, não é versionado
+Genus_ interface RH e portal/
